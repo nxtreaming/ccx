@@ -159,6 +159,8 @@ The workflow currently uses SignPath organization `4ffeb1d3-df31-4323-a3e9-15fec
 
 The `release-signing` policy uses the production certificate chain. CI prints Authenticode certificate details and requires signature verification to return `Valid`; any non-`Valid` status fails the release.
 
+The `release-signing` policy requires approval. After pushing a tag, approve the six sequential signing requests in SignPath as they appear. The workflow waits up to 30 minutes for each request and fails on timeout.
+
 Keep the SignPath artifact configuration scoped to single Windows executable/installer signing. If it is generated from sample artifacts, review it so third-party components are not signed with the project certificate.
 
 See [Verifying Release Artifacts](./verification.md) for user verification instructions.

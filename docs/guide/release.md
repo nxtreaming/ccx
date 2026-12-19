@@ -159,6 +159,8 @@ Windows SignPath 集成依赖以下 GitHub 配置：
 
 `release-signing` 策略使用正式证书链，CI 会打印 Authenticode 证书详情，并强制要求签名校验返回 `Valid`；任何非 `Valid` 状态都会使发布失败。
 
+`release-signing` 策略开启了审批流程。推送 tag 后需要及时在 SignPath 批准依次提交的 6 个签名请求；流水线对每个请求最多等待 30 分钟，超时会使发布失败。
+
 SignPath artifact configuration 建议保持为单文件 Windows 可执行文件/安装器签名配置；如从样例自动生成配置，需要确认没有把第三方组件纳入本项目证书签名范围。
 
 ## Windows Store / MSIX
