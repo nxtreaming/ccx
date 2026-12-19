@@ -2,6 +2,10 @@ import { createApp, h, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n/vue-i18n'
 import { AdminApiError } from '@/composables/useAdminApi'
+import {
+  useChannelPlacementPreference,
+  useSiteOnboardingPlacementPreference
+} from '@/composables/useChannelPlacementPreference'
 import type {
   SiteAccount,
   SiteAccountInspection,
@@ -281,12 +285,33 @@ function setChecked(input: HTMLInputElement, checked: boolean) {
   input.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
-function groupCheckbox(root: HTMLElement, name: string) {
+function groupRow(root: HTMLElement, name: string) {
   const row = [...root.querySelectorAll<HTMLElement>('div.rounded.border')].find(item =>
     item.textContent?.startsWith(name)
   )
   expect(row, `group row not found: ${name}`).toBeDefined()
-  return row!.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+  return row!
+}
+
+function groupCheckbox(root: HTMLElement, name: string) {
+  return groupRow(root, name).querySelector<HTMLInputElement>('input[type="checkbox"]')!
+}
+
+function groupKeySelect(root: HTMLElement, name: string) {
+  return groupRow(root, name).querySelector<HTMLSelectElement>('select')!
+}
+
+function placementInput(root: HTMLElement) {
+  const label = [...root.querySelectorAll<HTMLElement>('label')].find(item =>
+    item.textContent?.includes('Append to end')
+  )
+  expect(label, 'placement switch not found').toBeDefined()
+  return label!.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+}
+
+function setSelect(select: HTMLSelectElement, value: string) {
+  select.value = value
+  select.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
 function modelSuggestions(root: HTMLElement) {
@@ -424,5 +449,164 @@ describe('Desktop 站点接入：按分组接入', () => {
     fill(root.querySelector('input[list="site-models"]')!, 'model-a')
     await nextTick()
     expect((await button(root, 'Next')).disabled).toBe(false)
+  })
+})
+
+const usedKeyInspection: SiteAccountInspection = {
+  ...catalog,
+  groups: [{ name: 'cheap', ratio: 0.5, models: ['model-a'] }],
+  keys: [
+    {
+      id: 7,
+      name: 'manual',
+      group: 'cheap',
+      status: 1,
+      model_limits_enabled: false,
+      model_limits: '',
+      localUses: [{ protocol: 'responses', channelUid: 'uid-1', channelName: 'zero-pro', enabled: true }]
+    }
+  ]
+}
+
+function lastPreviewRequest() {
+  const call = [...post.mock.calls].reverse().find(([path]) => path === `${accountsPath}/provision-preview`)
+  expect(call, 'preview request not sent').toBeDefined()
+  return call![1] as { provision: Record<string, unknown>; account: Record<string, unknown> }
+}
+
+describe('Desktop 站点接入：绑定本地在用渠道与排队位置', () => {
+  beforeEach(() => {
+    // 排队偏好是模块级单例，逐例复位，避免上一例的开关状态带入。
+    useSiteOnboardingPlacementPreference().setSiteOnboardingPlacement('top')
+    localStorage.clear()
+    const postRequest = post.getMockImplementation()!
+    post.mockImplementation((path: string, data: unknown) =>
+      path === `${accountsPath}/inspect` ? Promise.resolve(usedKeyInspection) : postRequest(path, data)
+    )
+  })
+
+  it('分组 Key 被本地渠道在用时默认选中并绑定该渠道，排队位置偏好独立保存', async () => {
+    const { root } = mount()
+    await inspectSite(root)
+    expect(root.textContent).toContain('Used by local channel zero-pro; it will be bound')
+    expect(groupKeySelect(root, 'cheap').value).toBe('7')
+    expect(groupKeySelect(root, 'cheap').textContent).toContain('manual (#7) · in use locally')
+
+    // 在用渠道按当前协议识别，换协议后不再默认绑定。
+    const protocol = [...root.querySelectorAll<HTMLSelectElement>('select')].find(item =>
+      [...item.options].some(option => option.value === 'gemini')
+    )!
+    setSelect(protocol, 'chat')
+    await nextTick()
+    expect(root.textContent).not.toContain('it will be bound')
+    expect(groupKeySelect(root, 'cheap').selectedIndex).toBe(0)
+    setSelect(protocol, 'responses')
+    await nextTick()
+    expect(root.textContent).toContain('Used by local channel zero-pro; it will be bound')
+
+    setChecked(groupCheckbox(root, 'cheap'), true)
+    await nextTick()
+    ;(await button(root, 'Next')).click()
+    await nextTick()
+    expect(root.textContent).toContain('New channels go to the front of the queue')
+    setChecked(placementInput(root), true)
+    await nextTick()
+    expect(root.textContent).toContain('New channels go to the end of the queue')
+    ;(await button(root, 'Preview setup changes')).click()
+    await button(root, 'Confirm setup')
+    expect(lastPreviewRequest().provision).toEqual(
+      expect.objectContaining({
+        existingTokenIds: { cheap: 7 },
+        bindChannelUids: { cheap: 'uid-1' },
+        placement: 'bottom'
+      })
+    )
+    expect(localStorage.getItem('ccx-desktop-site-onboarding-placement')).toBe('bottom')
+    // 与添加渠道的“添加到队列末尾”偏好互不影响。
+    expect(localStorage.getItem('ccx-desktop-new-channel-placement')).toBeNull()
+    expect(useChannelPlacementPreference().newChannelPlacement.value).toBe('top')
+  })
+
+  it('改选自动创建后不再绑定已有渠道，预览说明绑定范围与排队位置', async () => {
+    const postRequest = post.getMockImplementation()!
+    post.mockImplementation((path: string, data: unknown) =>
+      path === `${accountsPath}/provision-preview`
+        ? Promise.resolve({
+            protocol: 'responses',
+            groups: [
+              {
+                group: 'cheap',
+                keyName: 'manual',
+                remoteTokenId: 7,
+                channelName: 'zero-pro',
+                keyAction: 'selected',
+                channelAction: 'bind'
+              }
+            ],
+            placement: 'top'
+          })
+        : postRequest(path, data)
+    )
+    const { root } = mount()
+    await inspectSite(root)
+    setChecked(groupCheckbox(root, 'cheap'), true)
+    await nextTick()
+    ;(await button(root, 'Next')).click()
+    ;(await button(root, 'Preview setup changes')).click()
+    await button(root, 'Confirm setup')
+    expect(root.textContent).toContain('Bind existing channel · zero-pro')
+    expect(root.textContent).toContain('Only links the account, group and multiplier')
+    expect(root.textContent).toContain('New channels will be placed first')
+    expect(lastPreviewRequest().provision).toEqual(
+      expect.objectContaining({ existingTokenIds: { cheap: 7 }, bindChannelUids: { cheap: 'uid-1' }, placement: 'top' })
+    )
+
+    ;(await button(root, 'Back to editing')).click()
+    ;(await button(root, 'Back')).click()
+    await vi.waitFor(() => expect(groupKeySelect(root, 'cheap')).toBeTruthy())
+    setSelect(groupKeySelect(root, 'cheap'), '')
+    await nextTick()
+    expect(root.textContent).not.toContain('it will be bound')
+    ;(await button(root, 'Next')).click()
+    ;(await button(root, 'Preview setup changes')).click()
+    await button(root, 'Confirm setup')
+    const provision = lastPreviewRequest().provision
+    expect(provision.existingTokenIds).toEqual({})
+    expect(provision.bindChannelUids).toBeUndefined()
+  })
+
+  it('已保存计划用 0 表示自动创建时保持自动，不被本地在用 Key 覆盖', async () => {
+    const saved: SiteAccount = {
+      ...account,
+      plans: [
+        {
+          protocol: 'responses',
+          models: ['model-a'],
+          groups: ['cheap'],
+          excludeGroups: ['other', 'expensive'],
+          existingTokenIds: { cheap: 0 }
+        }
+      ]
+    }
+    get.mockResolvedValue({ accounts: [saved] })
+    const postRequest = post.getMockImplementation()!
+    post.mockImplementation((path: string, data: unknown) =>
+      path === `${accountsPath}/inspect`
+        ? Promise.resolve({ ...usedKeyInspection, account: saved })
+        : postRequest(path, data)
+    )
+    const { root } = mount()
+    ;(await button(root, 'Continue setup')).click()
+    await nextTick()
+    await inspectSite(root)
+    expect(groupKeySelect(root, 'cheap').selectedOptions[0]?.textContent).toContain('Create or reuse a CCX key')
+    expect(groupCheckbox(root, 'cheap').checked).toBe(true)
+    expect(root.textContent).not.toContain('it will be bound')
+    ;(await button(root, 'Next')).click()
+    ;(await button(root, 'Preview setup changes')).click()
+    await button(root, 'Confirm setup')
+    const provision = lastPreviewRequest().provision
+    expect(provision.existingTokenIds).toEqual({})
+    expect(provision.bindChannelUids).toBeUndefined()
   })
 })

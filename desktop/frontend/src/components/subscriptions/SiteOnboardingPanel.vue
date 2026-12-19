@@ -6,6 +6,7 @@ import { ChevronDown } from 'lucide-vue-next'
 import SiteAccountDetails from '@/components/site-accounts/SiteAccountDetails.vue'
 import SiteAccountSync from '@/components/site-accounts/SiteAccountSync.vue'
 import { useAdminApi, AdminApiError } from '@/composables/useAdminApi'
+import { useSiteOnboardingPlacementPreference } from '@/composables/useChannelPlacementPreference'
 import { useLanguage } from '@/composables/useLanguage'
 import { siteAccountLabel, useSiteAccounts } from '@/composables/useSiteAccounts'
 import { useStatus } from '@/composables/useStatus'
@@ -17,9 +18,11 @@ import type {
   SiteAccountInspection,
   SiteAccountUpsertRequest,
   SiteGroupPreview,
+  SiteLocalKeyUse,
   SiteProvisionPreview,
   SiteProvisionRequest,
   SiteProvisionResult,
+  SiteRemoteKey,
   SiteVerifyRequestResponse
 } from '../../../../../frontend/src/services/api-types'
 import SiteProvisionReview from './SiteProvisionReview.vue'
@@ -60,6 +63,7 @@ const maxWaitSeconds = ref('90')
 const excludedGroups = ref<string[]>([])
 // 未选模型时用户手动勾选的分组；选定模型后改由“可选分组 − 排除组”推导。
 const manualGroups = ref<string[]>([])
+// 各分组选择的已有远端 Key；缺省显示“自动创建”，验证站点后补上本地在用的 Key 以便绑定已有渠道。
 const existingTokenIds = ref<Record<string, number | undefined>>({})
 let mappingId = 0
 const mappings = ref<{ id: number; from: string; to: string }[]>([])
@@ -163,11 +167,51 @@ const invalidMapping = computed(() => {
     new Set(defined.map(row => row.from.trim())).size !== defined.length
   )
 })
+// 新建渠道位置与添加渠道同款开关，但偏好独立保存，两边互不影响。
+const { siteOnboardingPlacement, setSiteOnboardingPlacement } = useSiteOnboardingPlacementPreference()
+const placeAtBottom = computed({
+  get: () => siteOnboardingPlacement.value === 'bottom',
+  set: (value: boolean) => setSiteOnboardingPlacement(value ? 'bottom' : 'top')
+})
+// 当前协议下本地渠道已在用的远端 Key，按分组取一把，优先取在渠道中启用的。
+const inUseKeys = computed(() => {
+  const byGroup: Record<string, { id: number; use: SiteLocalKeyUse }> = {}
+  for (const key of remoteKeys.value) {
+    if (key.status !== 0 && key.status !== 1) continue
+    const uses = (key.localUses ?? []).filter(use => use.protocol === protocol.value)
+    const use = uses.find(item => item.enabled) ?? uses[0]
+    const current = byGroup[key.group]
+    if (use && (!current || (use.enabled && !current.use.enabled))) byGroup[key.group] = { id: key.id, use }
+  }
+  return byGroup
+})
+// 未保存过 Key 选择的分组默认选中本地已在用的 Key；恢复计划里已有的选择不覆盖。
+function applyInUseKeyDefaults() {
+  for (const [group, { id }] of Object.entries(inUseKeys.value)) {
+    if (existingTokenIds.value[group] === undefined) existingTokenIds.value[group] = id
+  }
+}
+function keyInUse(key: SiteRemoteKey) {
+  return key.localUses?.some(use => use.protocol === protocol.value) ?? false
+}
+// 所选 Key 正是本地渠道在用的那把时提示绑定，确认时绑定该渠道而不是新建。
+function boundChannelName(group: string) {
+  const inUse = inUseKeys.value[group]
+  return inUse && existingTokenIds.value[group] === inUse.id ? inUse.use.channelName : ''
+}
+function bindChannelUids() {
+  const entries = selectedGroups.value.flatMap(group => {
+    const inUse = inUseKeys.value[group]
+    return inUse && existingTokenIds.value[group] === inUse.id ? [[group, inUse.use.channelUid] as const] : []
+  })
+  return entries.length ? Object.fromEntries(entries) : undefined
+}
 
 onMounted(refreshAccounts)
-watch(protocol, () =>
+watch(protocol, () => {
   restorePlan(inspection.value?.account ?? accounts.value.find(account => account.uid === uid.value))
-)
+  applyInUseKeyDefaults()
+})
 watch(
   () => accounts.value,
   () => {
@@ -246,6 +290,7 @@ async function inspect() {
     const draft = await api.post<SiteAccountInspection>(`${accountsPath}/inspect`, accountRequest())
     inspection.value = draft
     restorePlan(draft.account)
+    applyInUseKeyDefaults()
     step.value = 'groups'
   } catch (error) {
     operationError.value = error instanceof Error ? error.message : String(error)
@@ -301,9 +346,11 @@ async function previewProvision() {
     existingTokenIds: Object.fromEntries(
       selectedGroups.value.flatMap(group => {
         const id = existingTokenIds.value[group]
-        return id != null ? [[group, id]] : []
+        return id ? [[group, id]] : []
       })
     ),
+    bindChannelUids: bindChannelUids(),
+    placement: placeAtBottom.value ? 'bottom' : 'top',
     allowModelFallback: allowModelFallback.value && targetModels.value.length > 1,
     autoSyncGroups: credentialMode.value === 'management' && autoSyncGroups.value,
     // 留空模型按分组接入时，未勾选的分组全部记为排除组，保存后自动补接也不会接上它们。
@@ -662,6 +709,9 @@ async function verify(group: string) {
                 <span v-else-if="group.modelsUnknown" class="block text-xs text-muted-foreground">{{
                   t('siteOnboarding.modelsUnknown')
                 }}</span>
+                <span v-if="boundChannelName(group.name)" class="block text-xs text-muted-foreground">{{
+                  t('siteOnboarding.bindExistingChannel', { name: boundChannelName(group.name) })
+                }}</span>
               </span>
             </label>
             <select
@@ -670,7 +720,11 @@ async function verify(group: string) {
               :aria-label="`${t('siteOnboarding.existingKey')}: ${group.name}`"
               :disabled="!selectedGroups.includes(group.name)"
             >
-              <option :value="undefined">{{ t('siteOnboarding.createKey') }}</option>
+              <!-- Web 计划用 0 表示“自动创建”，同样显示为自动，且不被本地在用 Key 的默认值覆盖。 -->
+              <option v-if="existingTokenIds[group.name] === 0" :value="0">
+                {{ t('siteOnboarding.createKey') }}
+              </option>
+              <option v-else :value="undefined">{{ t('siteOnboarding.createKey') }}</option>
               <option
                 v-if="
                   existingTokenIds[group.name] &&
@@ -681,7 +735,9 @@ async function verify(group: string) {
                 #{{ existingTokenIds[group.name] }} · {{ t('siteOnboarding.selectedKeyUnavailable') }}
               </option>
               <option v-for="key in availableKeys(group.name)" :key="key.id" :value="key.id">
-                {{ key.name }} (#{{ key.id }})
+                {{ key.name }} (#{{ key.id }})<template v-if="keyInUse(key)">
+                  · {{ t('siteOnboarding.keyInUse') }}</template
+                >
               </option>
             </select>
           </div>
@@ -719,6 +775,15 @@ async function verify(group: string) {
               t('siteOnboarding.allowFallback')
             }}</label
           >
+          <label class="flex items-start gap-2 text-sm">
+            <input v-model="placeAtBottom" type="checkbox" class="mt-1" />
+            <span>
+              {{ t('addChannel.newChannelPlacementLabel') }}
+              <span class="block text-xs text-muted-foreground">{{
+                t(placeAtBottom ? 'siteOnboarding.placementBottomHint' : 'siteOnboarding.placementTopHint')
+              }}</span>
+            </span>
+          </label>
           <div v-if="agent" class="grid grid-cols-2 gap-3">
             <label class="text-sm"
               >{{ t('siteOnboarding.maxAttempts')

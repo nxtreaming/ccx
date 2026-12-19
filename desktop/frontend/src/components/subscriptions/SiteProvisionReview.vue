@@ -29,9 +29,15 @@ const canConfirm = () => props.preview.groups.some(group => group.channelAction 
             {{ t(`siteOnboarding.previewChannel.${group.channelAction}`)
             }}<template v-if="group.channelName"> · {{ group.channelName }}</template>
           </p>
+          <p v-if="group.channelAction === 'bind'" class="text-xs text-muted-foreground">
+            {{ t('siteOnboarding.bindKeepsChannel') }}
+          </p>
         </div>
       </li>
     </ul>
+    <p v-if="preview.placement" class="text-sm text-muted-foreground">
+      {{ t(`siteOnboarding.placement.${preview.placement}`) }}
+    </p>
     <div v-if="preview.routing" class="space-y-2">
       <h5 class="text-sm font-semibold">
         {{ t('siteOnboarding.routingChanges', { agent: preview.routing.agent, protocol: preview.routing.protocol }) }}
