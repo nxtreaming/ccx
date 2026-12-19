@@ -162,7 +162,7 @@ vi.mock('@/components/console/ChannelCard.vue', () => ({
       channel: { type: Object, required: true },
       expanded: { type: Boolean, default: false }
     },
-    emits: ['toggle', 'delete', 'capability', 'promote', 'edit'],
+    emits: ['toggle', 'delete', 'capability', 'promote', 'edit', 'resume'],
     setup(props, { emit }) {
       return () => {
         const channel = props.channel as { index: number; name: string }
@@ -172,7 +172,8 @@ vi.mock('@/components/console/ChannelCard.vue', () => ({
           h('button', { type: 'button', onClick: () => emit('delete') }, 'delete'),
           h('button', { type: 'button', onClick: () => emit('edit') }, 'edit'),
           h('button', { type: 'button', onClick: () => emit('capability') }, 'addChannel.testCapability'),
-          h('button', { type: 'button', onClick: () => emit('promote') }, 'orchestration.promotion')
+          h('button', { type: 'button', onClick: () => emit('promote') }, 'orchestration.promotion'),
+          h('button', { type: 'button', onClick: () => emit('resume') }, 'orchestration.resume')
         ])
       }
     }
@@ -277,6 +278,20 @@ describe('ChannelManager', () => {
     clickButton('addChannel.testCapability')
     await nextTick()
     expect(root.textContent).toContain('capability.title')
+  })
+
+  it('恢复渠道后提示恢复的不可用密钥数量', async () => {
+    resumeChannel.mockResolvedValueOnce({ success: true, message: '', restoredKeys: 2 })
+    apiGet.mockResolvedValue(createStatsResponse())
+    mountChannelManager()
+    await nextTick()
+    clickButton('orchestration.resume')
+    await nextTick()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(resumeChannel).toHaveBeenCalledWith(1, 'messages')
+    expect(root.textContent).toContain('orchestration.resumeSuccessWithKeys')
   })
 
   describe('promotion', () => {

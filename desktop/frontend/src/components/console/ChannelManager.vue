@@ -143,6 +143,7 @@ const isInitialLoading = computed(() => !hasLoaded.value && !initialLoadError.va
 const retryingLoad = ref(false)
 const actionLoading = ref(false)
 const actionError = ref('')
+const actionNotice = ref('')
 const showChannelEditor = ref(false)
 const editingChannel = ref<Channel | null>(null)
 const logsChannel = ref<Channel | null>(null)
@@ -379,6 +380,7 @@ async function toggleFuzzyMode() {
 
 function clearActionError() {
   actionError.value = ''
+  actionNotice.value = ''
 }
 
 // 首次加载失败后的手动重试：沿用同一协议的读取，成功后由 listStatusByType 切换到列表或空态。
@@ -463,7 +465,12 @@ async function handleEnable(channelId: number) {
 async function handleResume(channelId: number) {
   clearActionError()
   try {
-    await resumeChannel(channelId, props.type)
+    const result = await resumeChannel(channelId, props.type)
+    const restoredKeys = result?.restoredKeys ?? 0
+    actionNotice.value =
+      restoredKeys > 0
+        ? t('orchestration.resumeSuccessWithKeys', { count: String(restoredKeys) })
+        : t('orchestration.resumeSuccess')
   } catch (e) {
     actionError.value = e instanceof Error ? e.message : String(e)
   }
@@ -623,6 +630,15 @@ onBeforeUnmount(() => {
       <template #action>
         <Button variant="ghost" size="sm" @click="clearActionError">
           {{ t('common.cancel') }}
+        </Button>
+      </template>
+    </Alert>
+
+    <Alert v-if="actionNotice" variant="success" class="shrink-0" role="status">
+      <p class="text-sm">{{ actionNotice }}</p>
+      <template #action>
+        <Button variant="ghost" size="sm" @click="actionNotice = ''">
+          {{ t('common.dismiss') }}
         </Button>
       </template>
     </Alert>
