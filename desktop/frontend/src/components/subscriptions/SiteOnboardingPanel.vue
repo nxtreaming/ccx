@@ -327,7 +327,17 @@ async function verify(group: string) {
 <template>
   <section class="space-y-5 rounded-xl border border-border bg-card/40 p-4 sm:p-5">
     <div class="space-y-3">
-      <h3 class="text-base font-semibold">{{ t('siteOnboarding.accounts') }}</h3>
+      <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <h3 class="text-base font-semibold">{{ t('siteOnboarding.accounts') }}</h3>
+        <p v-if="accounts.length" class="text-xs text-muted-foreground">
+          {{
+            t('siteOnboarding.accountsSummary', {
+              sites: String(accountsBySite.length),
+              accounts: String(accounts.length)
+            })
+          }}
+        </p>
+      </div>
       <p v-if="loadingAccounts && !accounts.length" role="status" class="text-sm text-muted-foreground">
         {{ t('siteOnboarding.loadingAccounts') }}
       </p>
@@ -337,7 +347,10 @@ async function verify(group: string) {
           t('siteOnboarding.reloadAccounts')
         }}</Button>
       </div>
-      <p v-else-if="!accounts.length" class="text-sm text-muted-foreground">{{ t('siteOnboarding.noAccounts') }}</p>
+      <div v-else-if="!accounts.length" class="rounded-lg border border-dashed border-border px-4 py-6 text-center">
+        <p class="text-sm font-medium">{{ t('siteOnboarding.noAccounts') }}</p>
+        <p class="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{{ t('siteOnboarding.noAccountsHint') }}</p>
+      </div>
       <div
         v-for="site in accountsBySite"
         :key="`${site.siteType}:${site.baseUrl}`"

@@ -237,4 +237,30 @@ describe('Desktop 站点接入', () => {
     expect(get).toHaveBeenCalledTimes(2)
     expect(post).toHaveBeenCalledWith(`${accountsPath}/account-a/reconcile`)
   })
+
+  it('管理令牌输入处列出新版 new-api 所需的四项令牌权限', async () => {
+    const { root } = mount()
+    await nextTick()
+    for (const scope of ['profile:read', 'api_key:read', 'api_key:write', 'api_key:reveal']) {
+      expect(root.textContent).toContain(scope)
+    }
+  })
+
+  it('账号列表空态说明接入能力，有账号时标题显示站点与账号数量', async () => {
+    const empty = mount()
+    // 首次渲染先出空态再进入加载，等加载结束后的空态出现再断言。
+    await vi.waitFor(() => expect(get).toHaveBeenCalled())
+    await vi.waitFor(() => {
+      expect(empty.root.textContent).not.toContain('Loading site accounts')
+      expect(empty.root.textContent).toContain('Supports new-api and sub2api sites')
+    })
+    expect(empty.root.textContent).toContain('No relay accounts yet')
+    expect(empty.root.textContent).not.toContain('wizard above')
+    cleanup?.()
+    get.mockResolvedValue({
+      accounts: [account, { ...account, uid: 'account-b', baseUrl: 'https://other.invalid' }]
+    })
+    const { root } = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('2 sites · 2 accounts'))
+  })
 })
