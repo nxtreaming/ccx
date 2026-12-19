@@ -10,6 +10,7 @@ import { useLanguage } from '@/composables/useLanguage'
 import { siteAccountLabel, useSiteAccounts } from '@/composables/useSiteAccounts'
 import { useStatus } from '@/composables/useStatus'
 import { formatSiteGroupLabel } from '@/utils/group-multiplier'
+import { sortModelNamesDesc } from '@/utils/model-priority'
 import type { AgentPlatform } from '@/types'
 import type {
   SiteAccount,
@@ -57,6 +58,8 @@ const autoSyncGroups = ref(false)
 const maxAttempts = ref('6')
 const maxWaitSeconds = ref('90')
 const excludedGroups = ref<string[]>([])
+// 未选模型时用户手动勾选的分组；选定模型后改由“可选分组 − 排除组”推导。
+const manualGroups = ref<string[]>([])
 const existingTokenIds = ref<Record<string, number | undefined>>({})
 let mappingId = 0
 const mappings = ref<{ id: number; from: string; to: string }[]>([])
@@ -82,40 +85,81 @@ const accountsBySite = computed(() => {
   }
   return [...sites.values()]
 })
-const models = computed(() => [
+const parseModels = (text: string) => [
   ...new Set(
-    modelsText.value
+    text
       .split(/[,\n]/)
       .map(value => value.trim())
       .filter(Boolean)
   )
-])
+]
+const models = computed(() => parseModels(modelsText.value))
 const groups = computed(() => inspection.value?.groups ?? [])
 const remoteKeys = computed(() => inspection.value?.keys ?? [])
-const modelOptions = computed(() => [...new Set(groups.value.flatMap(group => group.models || []))].sort())
 const connectionUrl = computed(() => `${status.value.url}${protocol.value === 'messages' ? '' : '/v1'}`)
 const suggestedAgent = computed(() => protocolAgents[protocol.value])
 const accountLabel = (account: SiteAccount) => siteAccountLabel(account, t)
 const savedAccount = computed(() => accounts.value.find(account => account.uid === uid.value))
 const mutating = computed(() => busy.value || !!syncingAccount.value)
-const eligible = (group: SiteGroupPreview) =>
-  !group.error &&
-  typeof group.ratio === 'number' &&
-  Number.isFinite(group.ratio) &&
-  group.ratio <= Number(maxMultiplier.value) &&
-  models.value.length > 0 &&
-  (group.modelsUnknown || models.value.some(model => group.models?.includes(model)))
-const selectedGroups = computed(() =>
-  credentialMode.value === 'key'
-    ? ['imported']
-    : groups.value
-        .filter(group => eligible(group) && !excludedGroups.value.includes(group.name))
-        .map(group => group.name)
+function groupHasModels(group: SiteGroupPreview, selected: string[]) {
+  return !selected.length || group.modelsUnknown || selected.some(model => group.models?.includes(model))
+}
+// 倍率合规即可勾选；选定模型后还须包含至少一个目标模型。
+function eligible(group: SiteGroupPreview) {
+  return (
+    !group.error &&
+    group.ratio != null &&
+    Number.isFinite(group.ratio) &&
+    group.ratio <= Number(maxMultiplier.value) &&
+    groupHasModels(group, models.value)
+  )
+}
+// 分组不可勾选时给出原因；可勾选时返回空串。判断顺序与 eligible 一致。
+function ineligibleReason(group: SiteGroupPreview) {
+  if (group.error) return `${t('siteOnboarding.groupQueryFailed')}: ${group.error}`
+  if (group.ratio == null || !Number.isFinite(group.ratio)) return t('siteOnboarding.groupRatioUnknown')
+  if (group.ratio > Number(maxMultiplier.value)) return t('siteOnboarding.groupRatioTooHigh')
+  if (!groupHasModels(group, models.value)) return t('siteOnboarding.groupLacksModels')
+  return ''
+}
+const eligibleGroups = computed(() => groups.value.filter(group => eligible(group)).map(group => group.name))
+const selectedGroups = computed(() => {
+  if (credentialMode.value === 'key') return ['imported']
+  if (!models.value.length) return eligibleGroups.value.filter(name => manualGroups.value.includes(name))
+  return eligibleGroups.value.filter(name => !excludedGroups.value.includes(name))
+})
+// 先勾选分组时，模型候选只列已勾选分组的模型。
+function groupModels(picked?: string[]) {
+  const names = picked ? new Set(picked) : null
+  return sortModelNamesDesc([
+    ...new Set(groups.value.flatMap(group => (names && !names.has(group.name) ? [] : group.models || [])))
+  ])
+}
+const modelOptions = computed(() =>
+  groupModels(!models.value.length && manualGroups.value.length ? selectedGroups.value : undefined)
 )
+// 留空模型时，所选分组的模型目录都已确定才使用它们的全部模型。
+const defaultTargetModels = computed(() => {
+  const picked = groups.value.filter(group => selectedGroups.value.includes(group.name))
+  return picked.length && picked.every(group => !group.error && !group.modelsUnknown && group.models?.length)
+    ? groupModels(selectedGroups.value)
+    : []
+})
+const targetModels = computed(() => (models.value.length ? models.value : defaultTargetModels.value))
+const canReviewSettings = computed(() => selectedGroups.value.length > 0 && targetModels.value.length > 0)
+const groupSelectionHint = computed(() => {
+  if (defaultTargetModels.value.length && !models.value.length) return t('siteOnboarding.defaultTargetModels')
+  if (credentialMode.value === 'key') return models.value.length ? '' : t('siteOnboarding.chooseTargetModel')
+  const count = selectedGroups.value.length
+  if (!count) return t('siteOnboarding.chooseGroupHint')
+  return models.value.length
+    ? t('siteOnboarding.groupsSelected', { count: String(count) })
+    : t('siteOnboarding.chooseTargetModel')
+})
 const invalidMapping = computed(() => {
   const defined = mappings.value.filter(row => row.from.trim() || row.to)
   return (
-    defined.some(row => !row.from.trim() || !models.value.includes(row.to)) ||
+    defined.some(row => !row.from.trim() || !targetModels.value.includes(row.to)) ||
     new Set(defined.map(row => row.from.trim())).size !== defined.length
   )
 })
@@ -142,6 +186,7 @@ function restorePlan(account?: SiteAccount) {
   maxAttempts.value = String(plan?.maxAttempts || 6)
   maxWaitSeconds.value = String(plan?.maxWaitSeconds || 90)
   excludedGroups.value = [...(plan?.excludeGroups || [])]
+  manualGroups.value = []
   existingTokenIds.value = { ...plan?.existingTokenIds }
   mappings.value = Object.entries(plan?.modelMapping || {})
     .filter(([from, to]) => from !== to)
@@ -215,9 +260,27 @@ function availableKeys(group: string) {
 
 function toggleGroup(group: string, event: Event) {
   const checked = (event.target as HTMLInputElement).checked
+  if (!models.value.length) {
+    manualGroups.value = checked ? [...manualGroups.value, group] : manualGroups.value.filter(item => item !== group)
+    return
+  }
   excludedGroups.value = checked
     ? excludedGroups.value.filter(item => item !== group)
     : [...excludedGroups.value, group]
+}
+
+// 首次选定模型时：已手动勾选分组则只保留这些分组，否则自动勾选全部匹配分组；
+// 清空模型时把当前勾选转回手动勾选，避免来回切换丢失选择。
+function updateModelsText(value: string | number) {
+  const text = String(value)
+  const next = parseModels(text)
+  const previous = models.value
+  if (!previous.length && next.length && manualGroups.value.length) {
+    excludedGroups.value = groups.value.map(group => group.name).filter(name => !manualGroups.value.includes(name))
+  } else if (previous.length && !next.length) {
+    manualGroups.value = selectedGroups.value
+  }
+  modelsText.value = text
 }
 
 function editStep(target: 'site' | 'groups' | 'models') {
@@ -227,12 +290,12 @@ function editStep(target: 'site' | 'groups' | 'models') {
 }
 
 async function previewProvision() {
-  if (mutating.value || invalidMapping.value || !models.value.length || !selectedGroups.value.length) return
+  if (mutating.value || invalidMapping.value || !canReviewSettings.value) return
   const account = accountRequest()
   const provision: SiteProvisionRequest = {
     agent: agent.value || undefined,
     protocol: protocol.value,
-    models: models.value,
+    models: targetModels.value,
     groups: selectedGroups.value,
     maxMultiplier: Number(maxMultiplier.value),
     existingTokenIds: Object.fromEntries(
@@ -241,9 +304,13 @@ async function previewProvision() {
         return id != null ? [[group, id]] : []
       })
     ),
-    allowModelFallback: allowModelFallback.value && models.value.length > 1,
+    allowModelFallback: allowModelFallback.value && targetModels.value.length > 1,
     autoSyncGroups: credentialMode.value === 'management' && autoSyncGroups.value,
-    excludeGroups: excludedGroups.value,
+    // 留空模型按分组接入时，未勾选的分组全部记为排除组，保存后自动补接也不会接上它们。
+    excludeGroups:
+      credentialMode.value === 'management' && !models.value.length
+        ? groups.value.filter(group => !manualGroups.value.includes(group.name)).map(group => group.name)
+        : excludedGroups.value,
     modelMapping: Object.fromEntries(
       mappings.value.filter(row => row.from.trim() && row.to).map(row => [row.from.trim(), row.to])
     ),
@@ -296,9 +363,9 @@ async function confirmProvision() {
 async function verify(group: string) {
   const available = groups.value.find(item => item.name === group)
   const model =
-    models.value.find(
+    targetModels.value.find(
       item => credentialMode.value === 'key' || available?.modelsUnknown || available?.models?.includes(item)
-    ) ?? models.value[0]
+    ) ?? targetModels.value[0]
   if (!model || mutating.value) return
   busy.value = true
   operationError.value = ''
@@ -559,10 +626,13 @@ async function verify(group: string) {
         </div>
         <label class="grid gap-1 text-sm">
           {{ t('siteOnboarding.targetModels') }}
-          <Input v-model="modelsText" list="site-models" required />
+          <Input :model-value="modelsText" list="site-models" @update:model-value="updateModelsText" />
           <datalist id="site-models"><option v-for="model in modelOptions" :key="model" :value="model" /></datalist>
           <span class="text-xs text-muted-foreground">{{ t('siteOnboarding.modelFirstHint') }}</span>
         </label>
+        <p v-if="credentialMode === 'key' && groupSelectionHint" class="text-sm text-muted-foreground">
+          {{ groupSelectionHint }}
+        </p>
         <div v-if="credentialMode === 'management'" class="space-y-3">
           <label class="grid gap-1 text-sm"
             >{{ t('siteOnboarding.maxMultiplier')
@@ -583,9 +653,14 @@ async function verify(group: string) {
                 @change="toggleGroup(group.name, $event)"
               />
               <span
-                >{{ formatSiteGroupLabel(group.displayName || group.name, group.ratio) }}
-                <span v-if="group.error || group.modelsUnknown" class="block text-xs text-muted-foreground">{{
-                  group.error || t('siteOnboarding.modelsUnknown')
+                ><span :class="{ 'text-muted-foreground': !eligible(group) }">{{
+                  formatSiteGroupLabel(group.displayName || group.name, group.ratio)
+                }}</span>
+                <span v-if="ineligibleReason(group)" class="block text-xs text-muted-foreground">{{
+                  ineligibleReason(group)
+                }}</span>
+                <span v-else-if="group.modelsUnknown" class="block text-xs text-muted-foreground">{{
+                  t('siteOnboarding.modelsUnknown')
                 }}</span>
               </span>
             </label>
@@ -610,15 +685,16 @@ async function verify(group: string) {
               </option>
             </select>
           </div>
+          <p v-if="groups.length && groupSelectionHint" class="text-sm text-muted-foreground">
+            {{ groupSelectionHint }}
+          </p>
           <label class="flex items-center gap-2 text-sm"
             ><input v-model="autoSyncGroups" type="checkbox" />{{ t('siteOnboarding.autoGroups') }}</label
           >
           <p class="text-xs text-muted-foreground">{{ t('siteOnboarding.autoGroupsHint') }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
-          <Button type="submit" :disabled="!models.length || !selectedGroups.length">{{
-            t('siteOnboarding.next')
-          }}</Button>
+          <Button type="submit" :disabled="!canReviewSettings">{{ t('siteOnboarding.next') }}</Button>
           <Button type="button" variant="outline" @click="editStep('site')">{{ t('siteOnboarding.back') }}</Button>
           <Button type="button" variant="ghost" @click="cancel">{{ t('siteOnboarding.cancelDraft') }}</Button>
         </div>
@@ -635,9 +711,11 @@ async function verify(group: string) {
       />
       <form v-else-if="step === 'models'" @submit.prevent="previewProvision">
         <fieldset :disabled="busy" class="space-y-4">
-          <p class="break-words text-sm">{{ t('siteOnboarding.fallbackOrder', { models: models.join(' → ') }) }}</p>
+          <p class="break-words text-sm">
+            {{ t('siteOnboarding.fallbackOrder', { models: targetModels.join(' → ') }) }}
+          </p>
           <label v-if="agent" class="flex items-center gap-2 text-sm"
-            ><input v-model="allowModelFallback" type="checkbox" :disabled="models.length < 2" />{{
+            ><input v-model="allowModelFallback" type="checkbox" :disabled="targetModels.length < 2" />{{
               t('siteOnboarding.allowFallback')
             }}</label
           >
@@ -658,7 +736,7 @@ async function verify(group: string) {
               >{{ t('siteOnboarding.mappingTo') }}
               <select v-model="row.to" class="h-9 w-full rounded border border-input bg-background px-2">
                 <option value="">—</option>
-                <option v-for="model in models" :key="model" :value="model">{{ model }}</option>
+                <option v-for="model in targetModels" :key="model" :value="model">{{ model }}</option>
               </select>
             </label>
             <Button type="button" variant="ghost" @click="mappings = mappings.filter(item => item.id !== row.id)">{{
@@ -676,7 +754,7 @@ async function verify(group: string) {
             >{{ t('siteOnboarding.addMapping') }}</Button
           >
           <div class="flex flex-wrap gap-2">
-            <Button type="submit" :disabled="mutating || invalidMapping">{{
+            <Button type="submit" :disabled="mutating || invalidMapping || !canReviewSettings">{{
               t(busy ? 'siteOnboarding.previewing' : 'siteOnboarding.previewProvision')
             }}</Button>
             <Button type="button" variant="outline" @click="editStep('groups')">{{ t('siteOnboarding.back') }}</Button>

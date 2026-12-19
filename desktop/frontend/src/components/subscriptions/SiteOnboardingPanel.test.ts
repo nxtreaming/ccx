@@ -264,3 +264,165 @@ describe('Desktop 站点接入', () => {
     await vi.waitFor(() => expect(root.textContent).toContain('2 sites · 2 accounts'))
   })
 })
+
+const catalog: SiteAccountInspection = {
+  ...inspected,
+  verified: true,
+  error: undefined,
+  groups: [
+    { name: 'cheap', ratio: 0.5, models: ['model-a', 'model-b'] },
+    { name: 'other', ratio: 0.8, models: ['model-a', 'model-c'] },
+    { name: 'expensive', ratio: 2, models: ['model-a'] }
+  ]
+}
+
+function setChecked(input: HTMLInputElement, checked: boolean) {
+  input.checked = checked
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+function groupCheckbox(root: HTMLElement, name: string) {
+  const row = [...root.querySelectorAll<HTMLElement>('div.rounded.border')].find(item =>
+    item.textContent?.startsWith(name)
+  )
+  expect(row, `group row not found: ${name}`).toBeDefined()
+  return row!.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+}
+
+function modelSuggestions(root: HTMLElement) {
+  return [...root.querySelectorAll<HTMLOptionElement>('#site-models option')].map(option => option.value)
+}
+
+async function inspectSite(root: HTMLElement) {
+  fill(root.querySelector('input[placeholder="https://relay.example.com"]')!, 'https://relay.invalid')
+  fill(root.querySelector('input[type="password"]')!, 'fixture-token')
+  ;(await button(root, 'Verify & Continue')).click()
+  await vi.waitFor(() => expect(root.textContent).toContain('Protocol (one protocol per onboarding)'))
+}
+
+function previewRequest() {
+  const call = post.mock.calls.find(([path]) => path === `${accountsPath}/provision-preview`)
+  expect(call, 'preview request not sent').toBeDefined()
+  return call![1] as { provision: Record<string, unknown>; account: Record<string, unknown> }
+}
+
+describe('Desktop 站点接入：按分组接入', () => {
+  beforeEach(() => {
+    const postRequest = post.getMockImplementation()!
+    post.mockImplementation((path: string, data: unknown) =>
+      path === `${accountsPath}/inspect` ? Promise.resolve(catalog) : postRequest(path, data)
+    )
+  })
+
+  it('未选模型时可直接勾选分组，之后选模型只保留已勾选分组', async () => {
+    const { root } = mount()
+    await inspectSite(root)
+    expect(groupCheckbox(root, 'cheap').disabled).toBe(false)
+    expect(groupCheckbox(root, 'expensive').disabled).toBe(true)
+    expect((await button(root, 'Next')).disabled).toBe(true)
+
+    setChecked(groupCheckbox(root, 'cheap'), true)
+    await nextTick()
+    // 候选与渠道模型列表同序：新模型优先。
+    expect(modelSuggestions(root)).toEqual(['model-b', 'model-a'])
+
+    fill(root.querySelector('input[list="site-models"]')!, 'model-a')
+    await nextTick()
+    expect(groupCheckbox(root, 'cheap').checked).toBe(true)
+    expect(groupCheckbox(root, 'other').checked).toBe(false)
+    ;(await button(root, 'Next')).click()
+    ;(await button(root, 'Preview setup changes')).click()
+    await button(root, 'Confirm setup')
+    expect(previewRequest().provision).toEqual(
+      expect.objectContaining({ groups: ['cheap'], models: ['model-a'], excludeGroups: ['other', 'expensive'] })
+    )
+  })
+
+  it('只勾选分组即可使用该组的全部模型并直接预览', async () => {
+    const { root } = mount()
+    await inspectSite(root)
+    setChecked(groupCheckbox(root, 'cheap'), true)
+    await nextTick()
+    expect(root.textContent).toContain('Leave blank to use all available models')
+    ;(await button(root, 'Next')).click()
+    ;(await button(root, 'Preview setup changes')).click()
+    await button(root, 'Confirm setup')
+    expect(previewRequest().provision).toEqual(
+      expect.objectContaining({
+        groups: ['cheap'],
+        models: ['model-b', 'model-a'],
+        excludeGroups: ['other', 'expensive'],
+        allowModelFallback: false
+      })
+    )
+  })
+
+  it('未勾选分组就先选模型时自动勾选匹配分组', async () => {
+    const { root } = mount()
+    await inspectSite(root)
+    expect(root.textContent).toContain('Select a group, or choose models to match groups automatically')
+    fill(root.querySelector('input[list="site-models"]')!, 'model-a')
+    await nextTick()
+    expect(groupCheckbox(root, 'cheap').checked).toBe(true)
+    expect(groupCheckbox(root, 'other').checked).toBe(true)
+    expect(groupCheckbox(root, 'expensive').checked).toBe(false)
+    expect(root.textContent).toContain('Groups to connect: 2')
+    // 清空模型时保留当前勾选，来回切换不丢选择。
+    fill(root.querySelector('input[list="site-models"]')!, '')
+    await nextTick()
+    expect(groupCheckbox(root, 'cheap').checked).toBe(true)
+    expect(groupCheckbox(root, 'other').checked).toBe(true)
+  })
+
+  it('分组行说明倍率超限、倍率未知、查询失败和不含所选模型的原因', async () => {
+    const postRequest = post.getMockImplementation()!
+    post.mockImplementation((path: string, data: unknown) =>
+      path === `${accountsPath}/inspect`
+        ? Promise.resolve({
+            ...catalog,
+            groups: [
+              ...catalog.groups,
+              { name: 'unknown', ratio: null, models: ['model-a'] },
+              { name: 'broken', ratio: 0.5, models: ['model-a'], error: 'upstream timeout' }
+            ]
+          })
+        : postRequest(path, data)
+    )
+    const { root } = mount()
+    await inspectSite(root)
+    expect(groupCheckbox(root, 'expensive').closest('div.rounded.border')?.textContent).toContain(
+      'Multiplier exceeds the limit'
+    )
+    expect(groupCheckbox(root, 'unknown').closest('div.rounded.border')?.textContent).toContain(
+      'Multiplier unknown; cannot be added automatically'
+    )
+    expect(groupCheckbox(root, 'broken').closest('div.rounded.border')?.textContent).toContain(
+      'Query failed: upstream timeout'
+    )
+    for (const name of ['expensive', 'unknown', 'broken']) expect(groupCheckbox(root, name).disabled).toBe(true)
+
+    fill(root.querySelector('input[list="site-models"]')!, 'model-c')
+    await nextTick()
+    expect(groupCheckbox(root, 'cheap').disabled).toBe(true)
+    expect(groupCheckbox(root, 'cheap').closest('div.rounded.border')?.textContent).toContain(
+      'Does not include the selected models'
+    )
+    expect(groupCheckbox(root, 'other').disabled).toBe(false)
+  })
+
+  it('仅推理 Key 且模型留空时提示先选模型，不能进入下一步', async () => {
+    const { root } = mount()
+    const credentialMode = [...root.querySelectorAll<HTMLSelectElement>('select')].find(
+      item => item.value === 'management'
+    )!
+    credentialMode.value = 'key'
+    credentialMode.dispatchEvent(new Event('change', { bubbles: true }))
+    await nextTick()
+    await inspectSite(root)
+    expect(root.textContent).toContain('Choose at least one target model')
+    expect((await button(root, 'Next')).disabled).toBe(true)
+    fill(root.querySelector('input[list="site-models"]')!, 'model-a')
+    await nextTick()
+    expect((await button(root, 'Next')).disabled).toBe(false)
+  })
+})
