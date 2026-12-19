@@ -24,6 +24,7 @@ interface FormData {
   autoBlacklistBalance: boolean
   codexNativeToolPassthrough: boolean
   codexToolCompat: boolean
+  responsesReasoningFold: boolean
   stripImageGenerationTool: boolean
   reasoningParamStyle: string
   textVerbosity: string
@@ -257,6 +258,18 @@ function updateTextVerbosity(value: string) {
               </p>
             </div>
             <Switch :model-value="form.codexToolCompat" @update:model-value="updateField('codexToolCompat', $event)" />
+          </div>
+          <div v-if="channelType === 'responses'" class="flex items-center justify-between gap-3">
+            <div class="min-w-0 space-y-0.5">
+              <Label class="text-xs font-medium">{{ t('channelEditor.compat.responsesReasoningFold.label') }}</Label>
+              <p class="text-[10px] leading-4 text-muted-foreground">
+                {{ t('channelEditor.compat.responsesReasoningFold.hint') }}
+              </p>
+            </div>
+            <Switch
+              :model-value="form.responsesReasoningFold"
+              @update:model-value="updateField('responsesReasoningFold', $event)"
+            />
           </div>
           <div
             v-if="channelType === 'responses' || channelType === 'chat'"

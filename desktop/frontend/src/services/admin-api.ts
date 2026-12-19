@@ -234,6 +234,7 @@ export interface Channel {
   normalizeSystemRoleToTopLevel?: boolean
   codexNativeToolPassthrough?: boolean
   codexToolCompat?: boolean
+  responsesReasoningFold?: boolean // Responses 推理续接折叠：截断推理时自动续轮（默认 false）
   normalizeNonstandardChatRoles?: boolean
   stripCodexClientTools?: boolean
   stripImageGenerationTool?: boolean

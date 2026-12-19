@@ -122,5 +122,13 @@ describe('buildChannelPayload', () => {
       expect(result.apiKeys).toEqual(['sk-a', 'sk-c'])
       expect(result.baseApiKeys).toEqual(['sk-a', 'sk-b'])
     })
+
+    it('Responses 推理自动续接开关按表单值提交，缺省为 false', () => {
+      expect(
+        buildChannelPayload(form({ serviceType: 'responses', responsesReasoningFold: true }), { original })
+          .responsesReasoningFold
+      ).toBe(true)
+      expect(buildChannelPayload(form({ serviceType: 'responses' }), { original }).responsesReasoningFold).toBe(false)
+    })
   })
 })

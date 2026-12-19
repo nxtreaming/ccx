@@ -195,6 +195,7 @@ export function useChannelEditDialog(props: ChannelEditDialogProps, emit: Channe
     autoBlacklistBalance: true,
     codexNativeToolPassthrough: false,
     codexToolCompat: false,
+    responsesReasoningFold: false,
     stripCodexClientTools: false,
     stripImageGenerationTool: false
   })
@@ -419,6 +420,7 @@ export function useChannelEditDialog(props: ChannelEditDialogProps, emit: Channe
     form.autoBlacklistBalance = true
     form.codexNativeToolPassthrough = false
     form.codexToolCompat = false
+    form.responsesReasoningFold = false
     form.stripCodexClientTools = false
     form.stripImageGenerationTool = false
     quickInput.value = ''
@@ -523,6 +525,7 @@ export function useChannelEditDialog(props: ChannelEditDialogProps, emit: Channe
     form.autoBlacklistBalance = ch.autoBlacklistBalance ?? true
     form.codexNativeToolPassthrough = ch.codexNativeToolPassthrough ?? false
     form.codexToolCompat = ch.codexToolCompat ?? ch.stripCodexClientTools ?? false
+    form.responsesReasoningFold = ch.responsesReasoningFold ?? false
     form.stripCodexClientTools = ch.stripCodexClientTools ?? ch.codexToolCompat ?? false
     form.stripImageGenerationTool = ch.stripImageGenerationTool ?? false
   }
@@ -895,6 +898,7 @@ export function useChannelEditDialog(props: ChannelEditDialogProps, emit: Channe
             normalizeSystemRoleToTopLevel: form.normalizeSystemRoleToTopLevel,
             codexNativeToolPassthrough: form.codexNativeToolPassthrough,
             codexToolCompat: form.codexToolCompat,
+            responsesReasoningFold: form.responsesReasoningFold,
             normalizeNonstandardChatRoles: form.normalizeNonstandardChatRoles,
             stripCodexClientTools: form.stripCodexClientTools,
             stripImageGenerationTool: form.stripImageGenerationTool,
@@ -1239,6 +1243,7 @@ export function useChannelEditDialog(props: ChannelEditDialogProps, emit: Channe
         normalizeSystemRoleToTopLevel: form.normalizeSystemRoleToTopLevel,
         codexNativeToolPassthrough: form.codexNativeToolPassthrough,
         codexToolCompat: form.codexToolCompat,
+        responsesReasoningFold: form.responsesReasoningFold,
         normalizeNonstandardChatRoles: form.normalizeNonstandardChatRoles,
         stripCodexClientTools: form.stripCodexClientTools,
         stripImageGenerationTool: form.stripImageGenerationTool,
