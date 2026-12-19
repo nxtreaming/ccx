@@ -217,25 +217,17 @@ curl -sS -i "http://localhost:3688/v1/chat/completions" \
 
 ### macOS 仍提示无法打开
 
-macOS 正式发布包已使用 Apple Developer ID 签名并完成公证，正常情况下可直接打开。
+macOS 正式发布包已使用 Apple Developer ID 签名并完成公证，正常情况下可直接打开。CCX Desktop 需要 macOS 13 Ventura 及以上，较旧的系统会提示需要更新 macOS 才能打开。
 
 如仍提示无法打开，请确认下载的是最新正式版本；若问题持续，请在 GitHub Issues 反馈安装包版本和 macOS 版本。
 
-### Linux AppImage 无法更新
+### Linux AppImage 如何更新
 
-仅 AppImage 支持应用内自动更新。若通过 deb/rpm 安装：
+AppImage 不支持应用内安装更新。侧边栏出现更新提示后，点击打开发布页，下载对应架构的新 AppImage，执行 `chmod +x` 后替换旧文件。
 
-```bash
-# deb
-sudo apt update && sudo apt upgrade ccx-desktop
+### 更新检查或下载失败
 
-# rpm
-sudo dnf update ccx-desktop
-```
-
-### 更新下载失败
-
-GitHub 安装包版会访问 GitHub Releases 检查并下载更新。
+所有非 Store 版本都会访问 GitHub API 检查新版本；macOS 应用内更新还会从 GitHub Releases 下载更新包。
 
 排查方式：
 

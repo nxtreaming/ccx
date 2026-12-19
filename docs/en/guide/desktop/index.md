@@ -8,6 +8,14 @@ Recommended user path:
 
 ## Install
 
+### System requirements
+
+| Platform | Requirement                                                                                                                                                                       |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS    | macOS 13 Ventura or later, Apple Silicon or Intel                                                                                                                                 |
+| Windows  | Windows 10 1809 or later, x64 or ARM64; requires the Microsoft Edge WebView2 Runtime (the GitHub installer installs it when missing)                                              |
+| Linux    | x86_64 or ARM64 with glibc 2.39 or later (for example Ubuntu 24.04, Debian 13, or newer); if startup reports missing WebKitGTK, install your distribution's WebKitGTK 6.0 package |
+
 ### Download
 
 Windows users are recommended to search for **CCX Desktop** in the Microsoft Store to install. The Store handles signing and auto updates.
@@ -27,15 +35,21 @@ If you are a developer or cannot use the Store / Homebrew, download the platform
 | macOS (Intel)         | `CCX-Desktop-{version}-darwin-amd64.dmg`          |
 | Windows (GitHub)      | `CCX-Desktop-{version}-windows-{arch}-setup.exe`  |
 | Windows (Store/MSIX)  | `CCX-Desktop-{version}-windows-{arch}-store.msix` |
-| Linux                 | `CCX-Desktop-{version}-linux-amd64.AppImage`      |
+| Linux                 | `CCX-Desktop-{version}-linux-{arch}.AppImage`     |
 
-The `*-store.msix` package is mainly for Microsoft Store submission and verification. Public installs should prefer the Store. Direct sideloading of `.msix` may still require a trusted signing environment.
+`{arch}` is `amd64` (x86_64) or `arm64`. The `*-store.msix` package is mainly for Microsoft Store submission and verification. Public installs should prefer the Store. Direct sideloading of `.msix` may still require a trusted signing environment.
 
-You can verify the download with the `.sha256` file from the same release:
+You can verify downloads with the platform checksum manifest from the same release. Run this in your download folder:
 
 ```bash
-shasum -a 256 -c CCX-Desktop-*.sha256
+# macOS
+shasum -a 256 --ignore-missing -c checksums-macos.txt
+
+# Linux
+sha256sum --ignore-missing -c checksums-linux.txt
 ```
+
+On Windows, run `Get-FileHash .\CCX-Desktop-*-setup.exe` in PowerShell and compare the result with the value in the matching `.sha256` file. To verify the manifest signature itself, see [Release artifact verification](../verification).
 
 ### Installation steps
 
@@ -58,7 +72,7 @@ chmod +x CCX-Desktop-*.AppImage
 ./CCX-Desktop-*.AppImage
 ```
 
-AppImage supports in-app auto updates. If you install through deb or rpm packages, use your system package manager instead.
+The AppImage does not install updates in the app. When a new version is available, the sidebar shows an update notice; click it to open the release page, then download the new AppImage for your architecture and replace the old file.
 
 ## Configure key
 
@@ -218,26 +232,22 @@ Common tray actions:
 - Open web UI
 - Copy web UI address and `PROXY_ACCESS_KEY`
 - Launch-at-login toggle
-- Check for updates
+- Update entry: macOS GitHub / Homebrew builds show **Check for updates…**; other distributions show where updates come from
 
 ## Auto update
 
-The GitHub installer build supports in-app auto updates:
+CCX Desktop checks GitHub for stable releases about 8 seconds after launch and then every 4 hours. Results are cached for 4 hours. Only stable releases are offered, never prereleases (`v2.11.0-rc2` is offered `v2.11.0`).
 
-- One automatic check 5 seconds after launch
-- Additional checks every 30 minutes
-- Manual check by **clicking the version number** in the sidebar
+When a new version is available, the bottom of the sidebar shows an update notice. Without a notice, **click the version number** to check again; a result from the last 4 hours is reused.
 
-The Microsoft Store build does not use the GitHub updater. The sidebar and tray indicate that updates are handled by the Store.
+| Distribution                      | How it updates                                                                                                   |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| macOS (GitHub / Homebrew install) | Click the sidebar notice or **Check for updates…** in the tray; the app downloads, verifies SHA256, and installs |
+| Windows (GitHub installer)        | Click the notice to open the release page, then download and run the new `-setup.exe`                            |
+| Linux (AppImage)                  | Click the notice to open the release page, then download the new AppImage and replace the old file               |
+| Microsoft Store                   | The Store updates the app; the sidebar shows no GitHub notice and the tray shows that the Store handles updates  |
 
-GitHub update flow:
-
-1. A new version is detected and the update dialog appears
-2. The update package is downloaded
-3. SHA256 verification runs
-4. macOS: open the DMG and replace the app manually
-5. Windows: the installer launches automatically
-6. Linux (AppImage): the app is replaced and restarted
+Homebrew users can also run `brew upgrade --cask ccx-desktop`.
 
 ## First-run checklist
 

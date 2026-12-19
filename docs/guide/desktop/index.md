@@ -8,6 +8,14 @@ CCX Desktop 是面向普通用户的本地管理客户端，可以在桌面端�
 
 ## 安装
 
+### 系统要求
+
+| 平台    | 要求                                                                                                                                     |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS   | macOS 13 Ventura 及以上，Apple Silicon 或 Intel                                                                                          |
+| Windows | Windows 10 1809 及以上，x64 或 ARM64；需要 Microsoft Edge WebView2 运行时（GitHub 安装包会在缺少时自动安装）                             |
+| Linux   | x86_64 或 ARM64，glibc 2.39 及以上（例如 Ubuntu 24.04、Debian 13 或更新版本）；启动时如提示缺少 WebKitGTK，请安装系统的 WebKitGTK 6.0 包 |
+
 ### 下载
 
 Windows 用户推荐在 Microsoft Store 中搜索 **CCX Desktop** 安装，由 Store 负责签名与自动更新。
@@ -27,15 +35,21 @@ brew install --cask ccx-desktop
 | macOS (Intel)         | `CCX-Desktop-{version}-darwin-amd64.dmg`          |
 | Windows (GitHub)      | `CCX-Desktop-{version}-windows-{arch}-setup.exe`  |
 | Windows (Store/MSIX)  | `CCX-Desktop-{version}-windows-{arch}-store.msix` |
-| Linux                 | `CCX-Desktop-{version}-linux-amd64.AppImage`      |
+| Linux                 | `CCX-Desktop-{version}-linux-{arch}.AppImage`     |
 
-`*-store.msix` 主要用于 Microsoft Store 提交与验证，公开安装优先使用 Store；直接 sideload `.msix` 仍可能需要受信任签名环境。
+`{arch}` 为 `amd64`（x86_64）或 `arm64`。`*-store.msix` 主要用于 Microsoft Store 提交与验证，公开安装优先使用 Store；直接 sideload `.msix` 仍可能需要受信任签名环境。
 
-可使用 Release 页面附带的 `.sha256` 校验文件验证下载完整性：
+可在下载目录用 Release 页面附带的平台校验清单验证下载完整性：
 
 ```bash
-shasum -a 256 -c CCX-Desktop-*.sha256
+# macOS
+shasum -a 256 --ignore-missing -c checksums-macos.txt
+
+# Linux
+sha256sum --ignore-missing -c checksums-linux.txt
 ```
+
+Windows 可在 PowerShell 中运行 `Get-FileHash .\CCX-Desktop-*-setup.exe`，把结果与同名 `.sha256` 文件中的值比对。校验清单本身的签名验证见 [发布产物校验](../verification)。
 
 ### 安装方式
 
@@ -58,7 +72,7 @@ chmod +x CCX-Desktop-*.AppImage
 ./CCX-Desktop-*.AppImage
 ```
 
-AppImage 支持应用内自动更新。若通过 deb/rpm 安装，需通过系统包管理器更新。
+AppImage 不支持应用内安装更新。发现新版本时侧边栏会显示更新提示，点击后打开发布页，下载对应架构的新 AppImage 替换旧文件即可。
 
 ## 配置密钥
 
@@ -218,26 +232,22 @@ curl http://localhost:3688/v1/models \
 - 打开 Web UI。
 - 复制 Web UI 地址和 `PROXY_ACCESS_KEY`。
 - 开机自启开关。
-- 检查更新。
+- 更新入口：macOS 的 GitHub / Homebrew 版显示“检查更新…”；其他分发方式显示对应的更新途径。
 
 ## 自动更新
 
-GitHub 安装包版内置自动更新：
+CCX Desktop 启动约 8 秒后检查一次 GitHub 正式版，之后每 4 小时检查一次，检查结果缓存 4 小时；只提示正式版，不提示预发布版（`v2.11.0-rc2` 会提示升级到 `v2.11.0`）。
 
-- 启动 5 秒后自动检查一次。
-- 之后每 30 分钟检查一次。
-- 也可在侧边栏底部**点击版本号**手动检查更新。
+发现新版本时，侧边栏底部显示更新提示。没有提示时，可**点击版本号**重新检查；4 小时内的检查结果会直接复用。
 
-Microsoft Store 版不走 GitHub Releases 自动更新，侧边栏和托盘会提示由 Store 更新。
+| 分发方式                        | 更新方式                                                                           |
+| ------------------------------- | ---------------------------------------------------------------------------------- |
+| macOS（GitHub / Homebrew 安装） | 点击侧边栏更新提示或托盘“检查更新…”，在应用内下载更新包、校验 SHA256 后安装        |
+| Windows（GitHub 安装包）        | 点击更新提示打开发布页，下载新的 `-setup.exe` 覆盖安装                             |
+| Linux（AppImage）               | 点击更新提示打开发布页，下载新的 AppImage 替换旧文件                               |
+| Microsoft Store                 | 由 Store 自动更新；侧边栏不显示 GitHub 更新提示，托盘显示“由 Microsoft Store 更新” |
 
-GitHub 版更新流程：
-
-1. 发现新版本 → 弹出更新对话框。
-2. 下载安装包。
-3. SHA256 校验。
-4. macOS：打开 DMG 手动替换。
-5. Windows：自动启动安装程序。
-6. Linux (AppImage)：自动替换并重启。
+Homebrew 用户也可以运行 `brew upgrade --cask ccx-desktop` 更新。
 
 ## 首次成功检查清单
 

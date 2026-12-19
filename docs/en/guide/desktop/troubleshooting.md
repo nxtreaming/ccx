@@ -217,25 +217,17 @@ curl -sS -i "http://localhost:3688/v1/chat/completions" \
 
 ### macOS still says the app cannot be opened
 
-Official macOS release packages are signed with Apple Developer ID and notarized, so they should open directly under normal conditions.
+Official macOS release packages are signed with Apple Developer ID and notarized, so they should open directly under normal conditions. CCX Desktop requires macOS 13 Ventura or later; older systems report that a newer macOS is required.
 
 If macOS still blocks the app, confirm that you downloaded the latest stable release. If the problem persists, open a GitHub Issue with the package version and your macOS version.
 
-### Linux AppImage cannot update
+### How to update the Linux AppImage
 
-Only AppImage supports in-app auto updates. If you installed through deb or rpm packages:
+The AppImage does not install updates in the app. When the sidebar shows an update notice, click it to open the release page, download the new AppImage for your architecture, run `chmod +x`, and replace the old file.
 
-```bash
-# deb
-sudo apt update && sudo apt upgrade ccx-desktop
+### Update check or download fails
 
-# rpm
-sudo dnf update ccx-desktop
-```
-
-### Update download fails
-
-The GitHub installer build checks and downloads updates from GitHub Releases.
+Every non-Store build checks the GitHub API for new versions. The macOS in-app updater also downloads the update package from GitHub Releases.
 
 Troubleshooting steps:
 
