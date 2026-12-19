@@ -492,7 +492,9 @@ jobs:
           BUILD_VERSION: ${{ github.ref_name }}
         run: |
           VERSION="${BUILD_VERSION#v}"
-          wails3 task windows:create:nsis:installer:from-binary ARCH=amd64
+          # NSIS 版本信息只接受纯数字，去掉 -rcN 预发布后缀与 +build 信息
+          NSIS_VERSION="${VERSION%%[-+]*}"
+          wails3 task windows:create:nsis:installer:from-binary ARCH=amd64 NSIS_VERSION="${NSIS_VERSION}"
           INSTALLER=$(find bin -maxdepth 1 -type f \( -iname '*amd64*installer*.exe' -o -iname '*installer*.exe' -o -iname '*setup*.exe' \) | head -1)
           if [ -z "$INSTALLER" ]; then
             echo "Desktop installer not found"
@@ -560,7 +562,9 @@ jobs:
           BUILD_VERSION: ${{ github.ref_name }}
         run: |
           VERSION="${BUILD_VERSION#v}"
-          wails3 task windows:create:nsis:installer:from-binary ARCH=arm64
+          # NSIS 版本信息只接受纯数字，去掉 -rcN 预发布后缀与 +build 信息
+          NSIS_VERSION="${VERSION%%[-+]*}"
+          wails3 task windows:create:nsis:installer:from-binary ARCH=arm64 NSIS_VERSION="${NSIS_VERSION}"
           INSTALLER=$(find bin -maxdepth 1 -type f \( -iname '*arm64*installer*.exe' -o -iname '*installer*.exe' -o -iname '*setup*.exe' \) | head -1)
           if [ -z "$INSTALLER" ]; then
             echo "Desktop installer not found"

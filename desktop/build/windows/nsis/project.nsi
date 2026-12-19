@@ -22,7 +22,10 @@ Unicode true
 !define INFO_PROJECTNAME    "ccx-desktop"
 !define INFO_COMPANYNAME    "CCX"
 !define INFO_PRODUCTNAME    "CCX Desktop"
-!define INFO_PRODUCTVERSION "0.1.0"
+## 发布构建通过 makensis -DINFO_PRODUCTVERSION=<x.y.z> 传入纯数字版本（VIProductVersion 要求 4 段数字）
+!ifndef INFO_PRODUCTVERSION
+    !define INFO_PRODUCTVERSION "0.1.0"
+!endif
 !define INFO_COPYRIGHT      "© 2026, CCX"
 ###
 !define PRODUCT_EXECUTABLE  "ccx-desktop.exe"
