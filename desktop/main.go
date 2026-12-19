@@ -243,7 +243,8 @@ func run() error {
 		go func() {
 			if err := fn(); err != nil {
 				log.Printf("[Desktop-Tray] %s 失败: %v", label, err)
-				app.Event.Emit("desktop:tray-error", fmt.Sprintf("%s 失败: %v", label, err))
+				tt := trayTextFor(desktopService.currentUILocale())
+				app.Event.Emit("desktop:tray-error", fmt.Sprintf(tt.actionFailed, label, err))
 			}
 		}()
 	}
@@ -251,109 +252,110 @@ func run() error {
 	updaterInitialized := false
 	buildTrayMenu := func(running bool, port int, pid int, autostartEnabled bool) *application.Menu {
 		menu := application.NewMenu()
+		tt := trayTextFor(desktopService.currentUILocale())
 
 		// 顶部状态摘要（不可点击）
 		var statusLabel string
 		switch {
 		case running && port > 0 && pid > 0:
-			statusLabel = fmt.Sprintf("● 运行中 · :%d · PID %d", port, pid)
+			statusLabel = fmt.Sprintf("● %s · :%d · PID %d", tt.running, port, pid)
 		case running && port > 0:
-			statusLabel = fmt.Sprintf("● 运行中 · :%d", port)
+			statusLabel = fmt.Sprintf("● %s · :%d", tt.running, port)
 		case running:
-			statusLabel = "● 运行中"
+			statusLabel = "● " + tt.running
 		default:
-			statusLabel = "○ 已停止"
+			statusLabel = "○ " + tt.stopped
 		}
 		header := menu.Add(statusLabel)
 		header.SetEnabled(false)
 		menu.AddSeparator()
 
-		menu.Add("打开 CCX Web UI").OnClick(func(ctx *application.Context) {
-			trayAction("打开 CCX Web UI", desktopService.ShowWebUITab)
+		menu.Add(tt.openWebUI).OnClick(func(ctx *application.Context) {
+			trayAction(tt.openWebUI, desktopService.ShowWebUITab)
 		})
-		menu.Add("显示状态页").OnClick(func(ctx *application.Context) {
+		menu.Add(tt.showStatus).OnClick(func(ctx *application.Context) {
 			showMainWindow(true)
 			app.Event.Emit("desktop:show-tab", "status")
 		})
-		menu.Add("显示 Agent 配置").OnClick(func(ctx *application.Context) {
+		menu.Add(tt.showAgent).OnClick(func(ctx *application.Context) {
 			showMainWindow(true)
 			app.Event.Emit("desktop:show-tab", "agent")
 		})
 
 		menu.AddSeparator()
 
-		startItem := menu.Add("启动服务")
+		startItem := menu.Add(tt.startService)
 		startItem.OnClick(func(ctx *application.Context) {
-			trayAction("启动服务", desktopService.StartService)
+			trayAction(tt.startService, desktopService.StartService)
 		})
 		startItem.SetHidden(running)
 
-		stopItem := menu.Add("停止服务")
+		stopItem := menu.Add(tt.stopService)
 		stopItem.OnClick(func(ctx *application.Context) {
-			trayAction("停止服务", desktopService.StopService)
+			trayAction(tt.stopService, desktopService.StopService)
 		})
 		stopItem.SetHidden(!running)
 
-		restartItem := menu.Add("重启服务")
+		restartItem := menu.Add(tt.restartService)
 		restartItem.OnClick(func(ctx *application.Context) {
-			trayAction("重启服务", desktopService.RestartService)
+			trayAction(tt.restartService, desktopService.RestartService)
 		})
 		restartItem.SetHidden(!running)
 
-		menu.Add("在浏览器中打开").OnClick(func(ctx *application.Context) {
-			trayAction("在浏览器中打开", desktopService.OpenWebUIInBrowser)
+		menu.Add(tt.openInBrowser).OnClick(func(ctx *application.Context) {
+			trayAction(tt.openInBrowser, desktopService.OpenWebUIInBrowser)
 		})
 
 		menu.AddSeparator()
 
-		menu.Add("复制 Web UI 地址").OnClick(func(ctx *application.Context) {
+		menu.Add(tt.copyWebURL).OnClick(func(ctx *application.Context) {
 			url := desktopService.WebURL()
 			if err := desktopService.CopyText(url); err != nil {
 				log.Printf("[Desktop-Tray] 复制 Web UI 地址失败: %v", err)
-				app.Event.Emit("desktop:tray-error", fmt.Sprintf("复制失败: %v", err))
+				app.Event.Emit("desktop:tray-error", fmt.Sprintf(tt.copyFailed, err))
 				return
 			}
 		})
 
-		menu.Add("复制 PROXY_ACCESS_KEY").OnClick(func(ctx *application.Context) {
+		menu.Add(tt.copyProxyKey).OnClick(func(ctx *application.Context) {
 			key, err := desktopService.GetProxyAccessKey()
 			if err != nil {
 				log.Printf("[Desktop-Tray] 获取 PROXY_ACCESS_KEY 失败: %v", err)
-				app.Event.Emit("desktop:tray-error", fmt.Sprintf("获取密钥失败: %v", err))
+				app.Event.Emit("desktop:tray-error", fmt.Sprintf(tt.readKeyFailed, err))
 				return
 			}
 			if err := desktopService.CopyText(key); err != nil {
 				log.Printf("[Desktop-Tray] 复制 PROXY_ACCESS_KEY 失败: %v", err)
-				app.Event.Emit("desktop:tray-error", fmt.Sprintf("复制失败: %v", err))
+				app.Event.Emit("desktop:tray-error", fmt.Sprintf(tt.copyFailed, err))
 				return
 			}
 		})
 
 		menu.AddSeparator()
 
-		autostartItem := menu.AddCheckbox("开机自启", autostartEnabled)
+		autostartItem := menu.AddCheckbox(tt.autostart, autostartEnabled)
 		autostartItem.OnClick(func(ctx *application.Context) {
 			newState := ctx.IsChecked()
 			if err := desktopService.SetAutostart(newState); err != nil {
 				log.Printf("[Desktop-Tray] 切换开机自启失败: %v", err)
-				app.Event.Emit("desktop:tray-error", fmt.Sprintf("切换开机自启失败: %v", err))
+				app.Event.Emit("desktop:tray-error", fmt.Sprintf(tt.autostartFailed, err))
 			}
 		})
 
 		if desktopService.isStoreDistribution() {
-			updateItem := menu.Add("由 Microsoft Store 更新")
+			updateItem := menu.Add(tt.updateViaStore)
 			updateItem.SetEnabled(false)
 		} else if !desktopService.versionInfo.SupportsInAppUpdate {
-			updateItem := menu.Add("请从发布页更新")
+			updateItem := menu.Add(tt.updateViaRelease)
 			updateItem.SetEnabled(false)
 		} else if !updaterInitialized {
-			updateItem := menu.Add("更新不可用")
+			updateItem := menu.Add(tt.updateUnavailable)
 			updateItem.SetEnabled(false)
 		} else {
-			menu.Add("检查更新…").OnClick(func(ctx *application.Context) {
+			menu.Add(tt.checkForUpdates).OnClick(func(ctx *application.Context) {
 				if err := desktopService.StartInAppUpdate(); err != nil {
 					log.Printf("[Desktop-Updater] 检查更新失败: %v", err)
-					app.Event.Emit("desktop:tray-error", fmt.Sprintf("检查更新失败: %v", err))
+					app.Event.Emit("desktop:tray-error", fmt.Sprintf(tt.checkUpdateFailed, err))
 				}
 			})
 		}
@@ -363,7 +365,7 @@ func run() error {
 		versionItem := menu.Add(fmt.Sprintf("CCX Desktop v%s", Version))
 		versionItem.SetEnabled(false)
 
-		menu.Add("退出").OnClick(func(ctx *application.Context) {
+		menu.Add(tt.quit).OnClick(func(ctx *application.Context) {
 			app.Quit()
 		})
 
@@ -372,13 +374,14 @@ func run() error {
 
 	// 计算托盘 tooltip 文本
 	tooltipFor := func(st backend.Status) string {
+		tt := trayTextFor(desktopService.currentUILocale())
 		switch {
 		case st.Running && st.Port > 0:
-			return fmt.Sprintf("CCX Desktop · 运行中 · :%d", st.Port)
+			return fmt.Sprintf("CCX Desktop · %s · :%d", tt.running, st.Port)
 		case st.Starting:
-			return "CCX Desktop · 启动中"
+			return "CCX Desktop · " + tt.starting
 		default:
-			return "CCX Desktop · 已停止"
+			return "CCX Desktop · " + tt.stopped
 		}
 	}
 
@@ -401,11 +404,14 @@ func run() error {
 		lastPort := initialStatus.Port
 		lastPid := initialStatus.PID
 		lastAutostart := initialAutostart
+		lastLocale := desktopService.currentUILocale()
 		for range ticker.C {
 			st := desktopService.GetStatus()
 			asEnabled, _ := app.Autostart.IsEnabled()
-			menuChanged := st.Running != lastRunning || st.Port != lastPort || st.PID != lastPid || asEnabled != lastAutostart
-			tooltipChanged := st.Running != lastRunning || st.Starting != lastStarting || st.Port != lastPort
+			locale := desktopService.currentUILocale()
+			localeChanged := locale != lastLocale
+			menuChanged := localeChanged || st.Running != lastRunning || st.Port != lastPort || st.PID != lastPid || asEnabled != lastAutostart
+			tooltipChanged := localeChanged || st.Running != lastRunning || st.Starting != lastStarting || st.Port != lastPort
 			if menuChanged {
 				tray.SetMenu(buildTrayMenu(st.Running, st.Port, st.PID, asEnabled))
 			}
@@ -417,6 +423,7 @@ func run() error {
 			lastPort = st.Port
 			lastPid = st.PID
 			lastAutostart = asEnabled
+			lastLocale = locale
 		}
 	}()
 

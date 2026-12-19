@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/BenedictKing/ccx/desktop/internal/atomicfile"
@@ -33,6 +34,8 @@ type DesktopService struct {
 	app           *application.App
 	mainWindow    application.Window
 	versionInfo   VersionInfo
+	// uiLocale 缓存规范化后的界面语言，供托盘文案使用；保存语言偏好时更新。
+	uiLocale atomic.Value
 }
 
 type VersionInfo struct {
@@ -704,10 +707,29 @@ func (s *DesktopService) SaveLanguagePreference(locale string) error {
 	if normalized == "" {
 		normalized = uipreferences.LocaleEnglish
 	}
-	return uipreferences.Save(s.manager.DataDir(), uipreferences.Preferences{
+	if err := uipreferences.Save(s.manager.DataDir(), uipreferences.Preferences{
 		Locale: normalized,
 		Manual: true,
-	})
+	}); err != nil {
+		return err
+	}
+	s.uiLocale.Store(normalized)
+	return nil
+}
+
+// currentUILocale 返回托盘等原生界面使用的语言：优先用缓存，首次读取语言偏好，读取失败时退回系统语言。
+func (s *DesktopService) currentUILocale() string {
+	if locale, ok := s.uiLocale.Load().(string); ok && locale != "" {
+		return locale
+	}
+	locale := uipreferences.NormalizeLocale(detectSystemLocale())
+	if pref, err := s.GetLanguagePreference(); err == nil && pref.Locale != "" {
+		locale = pref.Locale
+	}
+	if locale != "" {
+		s.uiLocale.Store(locale)
+	}
+	return locale
 }
 
 func (s *DesktopService) Shutdown() {
