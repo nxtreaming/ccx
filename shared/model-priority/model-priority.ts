@@ -115,6 +115,7 @@ const modelPriorityPatterns: RegExp[] = [
   /deepseek-v3/i,
 
   // Moonshot Kimi / MiniMax
+  /(?:kimi-)?k3\.2/i,
   /kimi-?k3\.1/i,
   /kimi-?k3/i,
   /kimi-?k2\.7/i,

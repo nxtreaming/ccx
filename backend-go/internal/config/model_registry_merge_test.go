@@ -84,6 +84,7 @@ func TestResolveUpstreamCapabilityMergedFamiliesAndLegacyAliases(t *testing.T) {
 		{"doubao-seed-2.1-turbo", 256000, 256000},
 		{"doubao-seed-2-1-turbo", 256000, 256000},
 		{"kimi-k3.1-pro-highspeed", 1048576, 1048576},
+		{"kimi-k3.2-flash", 1048576, 0},
 		{"MiniMax-M4-20261203", 1000000, 262144},
 		{"MiniMax-M3.1-Flash-Preview", 1000000, 524288},
 		{"glm-5.4[1m]", 1048576, 131072},

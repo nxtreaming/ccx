@@ -298,6 +298,21 @@ func BuiltinAgentModelProfiles() map[string]AgentModelProfile {
 			ContextWindowTokens: 1000000,
 			MaxOutputTokens:     384000,
 		},
+		// K3.2 Flash（2026-12-22 上线）：Kimi Code 与待开放 API 两种 ID 形态。
+		// 1M 上下文、原生图片/视频输入，仅支持思考模式，low/high/max 三档（默认 high）。
+		// 官方尚未公布输出 token 上限，因此不设置 MaxOutputTokens。
+		"kimi-k3.2-flash*": {
+			DisplayName:            "Kimi K3.2 Flash",
+			ContextWindowTokens:    1048576,
+			MaxContextWindowTokens: 1048576,
+			ReasoningEfforts:       []string{"low", "high", "max"},
+		},
+		"k3.2-flash*": {
+			DisplayName:            "Kimi K3.2 Flash",
+			ContextWindowTokens:    1048576,
+			MaxContextWindowTokens: 1048576,
+			ReasoningEfforts:       []string{"low", "high", "max"},
+		},
 		"claude-haiku-4-5*": {
 			DisplayName:         "Claude Haiku 4.5",
 			ContextWindowTokens: 200000,

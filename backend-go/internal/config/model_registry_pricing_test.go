@@ -14,6 +14,7 @@ func TestBuiltinOfficialPricing(t *testing.T) {
 		{model: "gemini-4-neon", display: "Gemini 4 Neon", currency: "USD", input: 3, hit: 0.15, output: 15},
 		{model: "kimi-k3.1-pro", display: "Kimi K3.1 Pro", input: 13, hit: 1.3, output: 68, write5m: 13, write1h: 26},
 		{model: "kimi-k3.1-pro-highspeed", display: "Kimi K3.1 Pro Highspeed", input: 26, hit: 1.3, output: 136, write5m: 26, write1h: 52},
+		{model: "kimi-k3.2-flash", display: "Kimi K3.2 Flash", currency: "USD", input: 0.3, hit: 0.006, output: 1.2, write5m: 0.3, write1h: 0.6},
 		{model: "kimi-k3", display: "Kimi K3 (1M)", input: 20, hit: 2, output: 100, write5m: 20, write1h: 40},
 		{model: "kimi-k2.7-code", display: "Kimi K2.7 Code", input: 6.5, hit: 1.3, output: 27},
 		{model: "kimi-k2.7-code-highspeed", display: "Kimi K2.7 Code HighSpeed", input: 13, hit: 2.6, output: 54},
@@ -23,6 +24,7 @@ func TestBuiltinOfficialPricing(t *testing.T) {
 		{model: "k3-256k", display: "Kimi Code K3 (256K) (会员)", currency: "USD", input: 1.48, hit: 0.15, output: 7.41},
 		{model: "k3.1-pro", display: "Kimi Code K3.1 Pro (会员)", input: 13, hit: 1.3, output: 68, write5m: 13, write1h: 26},
 		{model: "k3.1-pro-highspeed", display: "Kimi Code K3.1 Pro Highspeed (会员)", input: 26, hit: 1.3, output: 136, write5m: 26, write1h: 52},
+		{model: "k3.2-flash", display: "Kimi Code K3.2 Flash (会员)", currency: "USD", input: 0.3, hit: 0.006, output: 1.2, write5m: 0.3, write1h: 0.6},
 		{model: "kimi-for-coding", display: "Kimi K2.8 Preview (Kimi Code 会员)", input: 6.5, hit: 1.3, output: 27},
 		{model: "kimi-for-coding-highspeed", display: "Kimi K2.7 Code HighSpeed", input: 13, hit: 2.6, output: 54},
 	}
