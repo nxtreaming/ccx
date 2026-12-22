@@ -439,8 +439,8 @@ func BuiltinAgentModelProfiles() map[string]AgentModelProfile {
 		},
 		"haiku": {
 			DisplayName:         "Claude Haiku alias",
-			ContextWindowTokens: 200000,
-			MaxOutputTokens:     64000,
+			ContextWindowTokens: 1000000,
+			MaxOutputTokens:     128000,
 		},
 		"*": {
 			DisplayName:            "Codex fallback",

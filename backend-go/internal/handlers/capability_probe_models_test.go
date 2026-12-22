@@ -30,7 +30,7 @@ func TestGetCapabilityProbeModels_ContainsCodexAutoReview(t *testing.T) {
 }
 
 func TestGetCapabilityProbeModels_DefaultClaudeModels(t *testing.T) {
-	want := []string{"claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}
+	want := []string{"claude-fable-5-2", "claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"}
 	models, err := getCapabilityProbeModels("messages")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

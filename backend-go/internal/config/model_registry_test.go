@@ -304,6 +304,15 @@ func TestResolveAgentModelProfile_ClaudeBuiltins(t *testing.T) {
 	if alias.Profile.MaxOutputTokens != 128000 {
 		t.Fatalf("alias MaxOutputTokens = %d, want 128000", alias.Profile.MaxOutputTokens)
 	}
+
+	// haiku 短别名跟随同系列最新版本（Haiku 5.5），窗口 1000000、最大输出 128000。
+	haiku := ResolveAgentModelProfile("haiku", nil)
+	if !haiku.Known {
+		t.Fatal("expected built-in haiku alias profile")
+	}
+	if haiku.Profile.ContextWindowTokens != 1000000 || haiku.Profile.MaxOutputTokens != 128000 {
+		t.Fatalf("haiku alias window/output = %d/%d, want 1000000/128000", haiku.Profile.ContextWindowTokens, haiku.Profile.MaxOutputTokens)
+	}
 }
 
 func TestResolveAgentModelProfile_GlobalOverrideWins(t *testing.T) {
