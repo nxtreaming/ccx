@@ -185,4 +185,17 @@ Codex 内置目录的默认模型改为 `gpt-6.3-astra`。CCX 已登记模型能
 
 评估完成（2026-12-12，隔离 CCX `v2.11.0-rc1` / `c69dfb65`）：Codex CLI 0.177.3 不指定模型时发出 GPT-6.3 Astra 请求；该请求跳过仅支持 `gpt-5*` 的相邻渠道，命中仅允许 Astra 的 Responses 渠道并按映射发送模型。在 `supports_websockets` 开关两种配置下，HTTP/SSE 与原生 WebSocket 均收到映射模型且成功返回。客户端请求的 `web_search` 工具及 `response.metadata` 的 `safety_buffering_released` 事件在 HTTP/SSE、WebSocket 路径均被保留。由本地协议桩验收，未调用真实 OpenAI、Bedrock 或 Vertex AI 模型服务；Bedrock/Vertex 能力仍以实际模型提供方限制为准。
 
+## [ ] Claude Code v2.1.354 上游协议/工具变更评估
+
+v2.1.347–v2.1.354（本地 2.1.346）中与网关相关的变更：
+
+- 新模型 `claude-opus-5-6` / `claude-sonnet-5-6`（1M 上下文，$4/$20 与 $2/$10 每 Mtok）成为多数计划与提供商的 `opus` / `sonnet` 默认模型；CCX 模型注册目前只有 5.5 条目。网关拒绝新模型时，Claude Code 2.1.352+ 会把后续轮次回退到上一版模型。需核对渠道模型列表、模型映射与能力测试是否识别 5.6，并补齐注册与定价。
+- v2.1.347 起发往 Bedrock / Google Cloud / Claude apps gateway 的请求多带一个 beta 头，网关以 403 点名拒绝时 2.1.348 会自动回退。需用真实请求确认新 beta 名称，核对原生透传、DeepSeek 的 beta 过滤（`stripUnsupportedDeepSeekBetaHeaders`）以及 Messages→Chat/Responses 转换对该 beta 的处理。
+- v2.1.352 起订阅会话在自定义证书 / TLS 或代理下，部分模型请求改走 `/v1/messages/` 下的子路径；2027-01-05 起覆盖所有经代理或自定义 CA 的订阅会话。CCX 仅注册精确的 `/v1/messages` 与 `/v1/messages/count_tokens`，需确认子路径请求的实际路径、在 CCX 上的回退行为，以及是否需要按 `/v1/messages` 前缀匹配。
+- v2.1.354 起 Sonnet 5.6 对 `thinking.type: "disabled"` / `"between_tools"` 返回错误。CCX 渠道级 effort 为 `off` / `none` 时会注入 `thinking: {type: "disabled"}`（`providers/claude.go` 的 `applyClaudeThinkingEffort`），对 Sonnet 5.6 上游会报错，需改为移除 `thinking` 字段。
+
+已核对无需处理：v2.1.353 起 `ANTHROPIC_AUTH_TOKEN` + 自定义 `ANTHROPIC_BASE_URL` 不再附带 `x-api-key`，CCX `getAPIKey` 已兼容 `Authorization: Bearer`；v2.1.354 的 `inference_geo` 顶层字段随请求体透传；CCX 输出的 `stop_reason` 均为小写，`END_TURN` 兼容修复只影响客户端；v2.1.352 起客户端可解析一次性下发完整 `input_json_delta` 的网关。另需留意：v2.1.347 起网关首字节等待缩短为 5 分钟（`CLAUDE_STREAM_IDLE_TIMEOUT_MS` 可调），未说明原因的 400 会让客户端重试一次后关闭可选 API 功能直到 `/clear`；v2.1.349 起单会话默认并发子代理由 20 提升到 64。
+
+来源：[v2.1.347](https://github.com/anthropics/claude-code/releases/tag/v2.1.347)、[v2.1.348](https://github.com/anthropics/claude-code/releases/tag/v2.1.348)、[v2.1.349](https://github.com/anthropics/claude-code/releases/tag/v2.1.349)、[v2.1.352](https://github.com/anthropics/claude-code/releases/tag/v2.1.352)、[v2.1.353](https://github.com/anthropics/claude-code/releases/tag/v2.1.353)、[v2.1.354](https://github.com/anthropics/claude-code/releases/tag/v2.1.354)。
+
 ---
