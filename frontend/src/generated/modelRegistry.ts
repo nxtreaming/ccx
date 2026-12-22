@@ -3006,7 +3006,7 @@ export const builtinUpstreamModelCapabilities: Record<string, UpstreamModelCapab
   "(?:^|/)k3\\.2-flash(?:-\\d{4}-\\d{2}-\\d{2}|-\\d{6,8})?(?=$|@)": {
     "provider": "moonshot",
     "displayName": "Kimi Code K3.2 Flash (会员)",
-    "description": "Kimi Code membership model released 2026-12-22. Requires Plus or above on current plans and Andante or above on legacy plans. Supports up to 1048576 context tokens, native image and video input, and thinking-only reasoning at low/high/max effort (default high). Announced Kimi API unit prices are used for cost estimation only; membership quota is not a per-token API bill. Output limit is not published on the Code model page.",
+    "description": "Kimi Code membership model released 2026-12-22. Requires Plus or above on current plans and Andante or above on legacy plans. Supports up to 1048576 context tokens, native image and video input, and thinking-only reasoning at low/high/max effort (default high). Pricing mirrors kimi-k3.2-flash unit prices on the Kimi chat pricing page for cost estimation only; membership quota is not a per-token API bill. Output limit is not published on the Code model page.",
     "contextWindowTokens": 1048576,
     "thinkingMode": "thinking",
     "reasoningEfforts": [
@@ -3022,23 +3022,24 @@ export const builtinUpstreamModelCapabilities: Record<string, UpstreamModelCapab
       "reasoning": true
     },
     "pricing": {
-      "unit": "per_1m_tokens_usd",
-      "currency": "USD",
-      "inputCacheHitPrice": 0.006,
-      "inputCacheMissPrice": 0.3,
-      "outputPrice": 1.2,
-      "cacheCreation5mPrice": 0.3,
-      "cacheCreation1hPrice": 0.6
+      "unit": "per_1m_tokens_cny",
+      "currency": "CNY",
+      "inputCacheHitPrice": 0.04,
+      "inputCacheMissPrice": 2,
+      "outputPrice": 8,
+      "cacheCreation5mPrice": 2,
+      "cacheCreation1hPrice": 4
     },
     "sources": [
       "https://www.kimi.ai/blog/kimi-k3-2-flash",
-      "https://www.kimi.com/code/docs/kimi-code/models.html"
+      "https://www.kimi.com/code/docs/kimi-code/models.html",
+      "https://platform.kimi.com/docs/pricing/chat"
     ]
   },
   "(?:^|[-/])kimi-k3\\.2-flash(?:-\\d{4}-\\d{2}-\\d{2}|-\\d{6,8})?(?=$|@)": {
     "provider": "moonshot",
     "displayName": "Kimi K3.2 Flash",
-    "description": "Moonshot's smaller speed- and cost-focused model released 2026-12-22, with native image and video input and a 1M context window. Kimi Code uses k3.2-flash; API access and open weights were announced for the coming weeks, so the kimi-k3.2-flash ID is registered provisionally. Thinking-only with low/high/max reasoning effort. Output limit is not published.",
+    "description": "Moonshot's smaller speed- and cost-focused model released 2026-12-22, with native image and video input and a 1M context window. Kimi Code uses k3.2-flash; the Kimi pricing page lists kimi-k3.2-flash but it is not yet available on the open API platform (sales contact only), so the ID is registered provisionally. Thinking-only with low/high/max reasoning effort. Output limit is not published.",
     "contextWindowTokens": 1048576,
     "thinkingMode": "thinking",
     "reasoningEfforts": [
@@ -3054,17 +3055,18 @@ export const builtinUpstreamModelCapabilities: Record<string, UpstreamModelCapab
       "reasoning": true
     },
     "pricing": {
-      "unit": "per_1m_tokens_usd",
-      "currency": "USD",
-      "inputCacheHitPrice": 0.006,
-      "inputCacheMissPrice": 0.3,
-      "outputPrice": 1.2,
-      "cacheCreation5mPrice": 0.3,
-      "cacheCreation1hPrice": 0.6
+      "unit": "per_1m_tokens_cny",
+      "currency": "CNY",
+      "inputCacheHitPrice": 0.04,
+      "inputCacheMissPrice": 2,
+      "outputPrice": 8,
+      "cacheCreation5mPrice": 2,
+      "cacheCreation1hPrice": 4
     },
     "sources": [
       "https://www.kimi.ai/blog/kimi-k3-2-flash",
-      "https://www.kimi.com/code/docs/kimi-code/models.html"
+      "https://www.kimi.com/code/docs/kimi-code/models.html",
+      "https://platform.kimi.com/docs/pricing/chat"
     ]
   },
   "(?:^|/)k3\\.1-pro(?:-\\d{4}-\\d{2}-\\d{2}|-\\d{6,8})?(?=$|@)": {
