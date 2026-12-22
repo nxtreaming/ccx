@@ -227,6 +227,39 @@ export const builtinUpstreamModelCapabilities: Record<string, UpstreamModelCapab
       "inputCacheHitPrice": 0.5
     }
   },
+  "(?:^|[-/])claude-opus-5[.-]6(?:-\\d{4}-\\d{2}-\\d{2}|-\\d{6,8})?(?=$|@)": {
+    "provider": "anthropic",
+    "displayName": "Claude Opus 5.6",
+    "contextWindowTokens": 1000000,
+    "maxOutputTokens": 128000,
+    "thinkingMode": "adaptive_always_on",
+    "reasoningEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "capabilities": {
+      "document": true,
+      "reasoning": true,
+      "vision": true,
+      "toolCalls": true,
+      "webSearch": true
+    },
+    "pricing": {
+      "unit": "per_1m_tokens_usd",
+      "currency": "USD",
+      "inputCacheMissPrice": 4,
+      "outputPrice": 20,
+      "inputCacheHitPrice": 0.2
+    },
+    "sources": [
+      "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6",
+      "https://platform.claude.com/docs/en/models/opus-5-6/overview",
+      "https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6"
+    ]
+  },
   "(?:^|[-/])claude-opus-5[.-]5(?:-\\d{4}-\\d{2}-\\d{2}|-\\d{6,8})?(?=$|@)": {
     "provider": "anthropic",
     "displayName": "Claude Opus 5.5",
@@ -310,6 +343,39 @@ export const builtinUpstreamModelCapabilities: Record<string, UpstreamModelCapab
       "outputPrice": 10,
       "inputCacheHitPrice": 0.2
     }
+  },
+  "(?:^|[-/])claude-sonnet-5[.-]6(?:-\\d{4}-\\d{2}-\\d{2}|-\\d{6,8})?(?=$|@)": {
+    "provider": "anthropic",
+    "displayName": "Claude Sonnet 5.6",
+    "contextWindowTokens": 1000000,
+    "maxOutputTokens": 128000,
+    "thinkingMode": "adaptive_always_on",
+    "reasoningEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "capabilities": {
+      "document": true,
+      "reasoning": true,
+      "vision": true,
+      "toolCalls": true,
+      "webSearch": true
+    },
+    "pricing": {
+      "unit": "per_1m_tokens_usd",
+      "currency": "USD",
+      "inputCacheMissPrice": 2,
+      "outputPrice": 10,
+      "inputCacheHitPrice": 0.1
+    },
+    "sources": [
+      "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6",
+      "https://platform.claude.com/docs/en/models/sonnet-5-6/overview",
+      "https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6"
+    ]
   },
   "(?:^|[-/])claude-sonnet-5[.-]5(?:-\\d{4}-\\d{2}-\\d{2}|-\\d{6,8})?(?=$|@)": {
     "provider": "anthropic",

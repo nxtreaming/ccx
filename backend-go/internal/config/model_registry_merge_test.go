@@ -12,6 +12,8 @@ func TestResolveUpstreamCapabilityClaudePointVersions(t *testing.T) {
 		model, display string
 		input, output  float64
 	}{
+		{"claude-opus-5.6", "Claude Opus 5.6", 4, 20},
+		{"claude-sonnet-5.6", "Claude Sonnet 5.6", 2, 10},
 		{"claude-opus-5.5", "Claude Opus 5.5", 4, 20},
 		{"claude-sonnet-5.5", "Claude Sonnet 5.5", 2, 10},
 		{"claude-haiku-5.5", "Claude Haiku 5.5", 0.1, 0.5},
@@ -43,7 +45,7 @@ func TestResolveUpstreamCapabilityClaudePointVersions(t *testing.T) {
 			}
 		}
 	}
-	for _, model := range []string{"claude-opus-5.50", "notclaude-opus-5.5", "claude-opus-5.5-extra"} {
+	for _, model := range []string{"claude-opus-5.50", "notclaude-opus-5.5", "claude-opus-5.5-extra", "claude-opus-5.60", "claude-sonnet-5-6-thinking"} {
 		if resolved := ResolveUpstreamCapability(model, nil, nil); resolved.Known {
 			t.Errorf("unexpected partial match for %q: %s", model, resolved.MatchedPattern)
 		}

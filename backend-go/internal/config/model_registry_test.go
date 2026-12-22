@@ -42,6 +42,8 @@ func TestResolveAgentModelProfile_LatestBuiltins(t *testing.T) {
 		{"gpt-6.3-astra", "GPT-6.3 Astra", 272000},
 		{"gpt-6.2-sol", "GPT-6.2 Sol", 500000},
 		{"gpt-6.2-astra", "GPT-6.2 Astra", 272000},
+		{"claude-opus-5-6", "Claude Opus 5.6", 1000000},
+		{"claude-sonnet-5-6", "Claude Sonnet 5.6", 1000000},
 		{"claude-fable-5-2", "Claude Fable 5.2", 1000000},
 		{"claude-mythos-5-2", "Claude Mythos 5.2", 1000000},
 		{"claude-opus-5-5", "Claude Opus 5.5", 1000000},
@@ -297,6 +299,10 @@ func TestResolveAgentModelProfile_ClaudeBuiltins(t *testing.T) {
 	}
 	if alias.Profile.ContextWindowTokens != 1000000 {
 		t.Fatalf("alias ContextWindowTokens = %d, want 1000000", alias.Profile.ContextWindowTokens)
+	}
+	// sonnet 短别名跟随同系列最新版本（Sonnet 5.6），最大输出为 128000。
+	if alias.Profile.MaxOutputTokens != 128000 {
+		t.Fatalf("alias MaxOutputTokens = %d, want 128000", alias.Profile.MaxOutputTokens)
 	}
 }
 

@@ -92,6 +92,8 @@ Gemini 4 Argon 自 2026-12-15 起被官方弃用，请求改由 Gemini 4 Carbon 
 
 Gemini 协议默认探测候选按官方弃用页（2026-12-19 核对）同步剔除已下架模型：`gemini-3-pro-preview` 已于 2026-03-09 停服；`gemini-3.5-flash` 已从 AI Studio 下架，端点不再独立提供模型而是自动路由到 `gemini-3.6-flash`，探测结果与已在列表中的 `gemini-3.6-flash` 重复。两者从后端常量与 Web/Desktop 占位列表移除，注册表条目保持不变。`gemini-3.1-flash-lite` 已公布最早停服日期 2027-05-07，当前仍可调用，暂保留在候选中，到期后再移除。Gemini 兼容诊断与渠道发现的工具/视觉单模型探测在未指定模型时的默认值、发现流程的最终兜底候选，以及添加渠道的目标模型示例文案，同步从 `gemini-3.5-flash` 改为 `gemini-3.6-flash`。停服或下架模型的注册表条目（能力先验、定价、优先级）一律保留，以便历史渠道与日志继续解析计费；模型映射的源模型预设也保留旧模型名，便于把客户端仍在请求的旧名映射到新模型。
 
+Claude Opus 5.6 与 Claude Sonnet 5.6 的内置能力先验分别覆盖 `claude-opus-5-6`、`claude-sonnet-5-6` 及点号写法（`claude-opus-5.6`）、日期形式后缀（`-YYYYMMDD`、`-YYYY-MM-DD`）和带 `[-/]` 前缀、`@` 后缀的形式，匹配不区分大小写；`-thinking` 等其他后缀不匹配。两者由官方于 2026-12-21 正式发布：上下文窗口 1000000 tokens，最大输出 128000；思考始终开启且不可关闭（仅接受 `adaptive`；Sonnet 5.6 的 `disabled` 与 `between_tools` 在任意档位均返回 400），因此 `thinkingMode` 记为 `adaptive_always_on`；推理档位为 `low`/`medium`/`high`/`xhigh`/`max`，官方默认 `medium`（Sonnet 5.5 的默认为 `high`）。能力登记与 5.5 系列一致：文档、推理、视觉、工具调用与联网搜索。定价取 Anthropic 官方美元单价（每百万 tokens）：Opus 5.6 输入 4 / 缓存命中 0.20 / 输出 20，Sonnet 5.6 输入 2 / 缓存命中 0.10 / 输出 10，不设阶梯；缓存写入价沿用 Claude 条目的约定不单独登记，费用估算按输入价的通用倍率推导（5 分钟 1.25 倍、1 小时 2 倍，与官方 5 / 8 及 2.50 / 4 一致）。Agent profile 窗口 1000000、最大输出 128000，推理档位同上。共享优先级中两条精确模式分别排在各自家族通用模式（`opus-5`、`sonnet-5`）之前，仍遵循 Fable > Mythos > Opus > Sonnet > Haiku 的家族顺序。无版本号的短别名默认指向同系列最新版本：`opus` 别名的窗口与输出上限不变，`sonnet` 别名的最大输出由 64000 更正为 128000。Messages 协议默认探测候选本次保持不变（仍为 `claude-fable-5-2`、`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`）。该条目仅提供能力先验，未完成真实上游验收。
+
 ## 4. 渠道发现与连通性测试
 
 ### 瞬态渠道发现
