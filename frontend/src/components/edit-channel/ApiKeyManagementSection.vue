@@ -70,11 +70,20 @@
                         </v-chip>
                       </template>
                     </v-tooltip>
-                    <v-chip v-if="configOf(key)?.rateLimitRpm" size="x-small" color="primary" variant="tonal">
-                      {{ t('channelCard.keyRpmLimit', { count: configOf(key)?.rateLimitRpm ?? 0 }) }}
+                    <v-chip v-if="limitOf(key)?.rpm" size="x-small" color="primary" variant="tonal">
+                      {{ t('channelCard.keyRpmLimit', { count: limitOf(key)?.rpm ?? 0 }) }}
                     </v-chip>
-                    <v-chip v-if="configOf(key)?.rateLimitMaxConcurrent" size="x-small" color="primary" variant="tonal">
-                      {{ t('channelCard.keyConcurrencyLimit', { count: configOf(key)?.rateLimitMaxConcurrent ?? 0 }) }}
+                    <v-chip v-if="limitOf(key)?.maxConcurrent" size="x-small" color="primary" variant="tonal">
+                      {{ t('channelCard.keyConcurrencyLimit', { count: limitOf(key)?.maxConcurrent ?? 0 }) }}
+                    </v-chip>
+                    <v-chip
+                      v-if="sharedWithOf(key).length"
+                      size="x-small"
+                      color="info"
+                      variant="tonal"
+                      data-testid="key-shared-chip"
+                    >
+                      {{ t('channelCard.keySharedChannels', { count: sharedWithOf(key).length }) }}
                     </v-chip>
                     <v-chip v-if="isKeyPaused(key)" size="x-small" color="warning" variant="tonal">
                       {{ t('channelCard.keyPaused') }}
@@ -100,15 +109,32 @@
                 @view="emit('view-account', $event)"
               />
 
-              <!-- 单 Key 限速：VList 会拦截方向键并移走焦点，这里阻止冒泡以保留数字输入框的上下调节 -->
+              <!-- 单 Key 全局限速：VList 会拦截方向键并移走焦点，这里阻止冒泡以保留数字输入框的上下调节 -->
               <div
-                v-if="rateLimitEditorKey === key"
+                v-if="isEditing && rateLimitEditorKey === key"
                 class="key-rate-limit-editor d-flex flex-wrap ga-3 mt-3"
                 data-testid="key-rate-limit-editor"
                 @keydown.stop
               >
+                <div
+                  v-if="sharedWithOf(key).length"
+                  class="key-rate-limit-shared d-flex flex-wrap align-center ga-1"
+                  data-testid="key-rate-limit-shared"
+                >
+                  <span class="text-caption text-medium-emphasis">
+                    {{ t('channelEditor.auth.keyRateLimit.sharedWith') }}
+                  </span>
+                  <v-chip
+                    v-for="peer in sharedWithOf(key)"
+                    :key="`${peer.protocol}:${peer.channelUid}`"
+                    size="x-small"
+                    variant="tonal"
+                  >
+                    {{ t(`app.tabs.${peer.protocol}`) }} · {{ peer.channelName || peer.channelUid }}
+                  </v-chip>
+                </div>
                 <v-text-field
-                  :model-value="configOf(key)?.rateLimitRpm ?? null"
+                  :model-value="limitOf(key)?.rpm ?? null"
                   :label="t('channelEditor.auth.keyRateLimit.rpm.label')"
                   :placeholder="keyRpmPlaceholder"
                   :hint="t('channelEditor.auth.keyRateLimit.rpm.hint')"
@@ -121,10 +147,10 @@
                   type="number"
                   min="1"
                   step="1"
-                  @update:model-value="updateKeyRateLimit(key, 'rateLimitRpm', $event)"
+                  @update:model-value="updateKeyRateLimit(key, 'rpm', $event)"
                 />
                 <v-text-field
-                  :model-value="configOf(key)?.rateLimitMaxConcurrent ?? null"
+                  :model-value="limitOf(key)?.maxConcurrent ?? null"
                   :label="t('channelEditor.auth.keyRateLimit.maxConcurrent.label')"
                   :placeholder="t('channelEditor.auth.keyRateLimit.maxConcurrent.placeholder')"
                   :hint="t('channelEditor.auth.keyRateLimit.maxConcurrent.hint')"
@@ -137,13 +163,14 @@
                   type="number"
                   min="1"
                   step="1"
-                  @update:model-value="updateKeyRateLimit(key, 'rateLimitMaxConcurrent', $event)"
+                  @update:model-value="updateKeyRateLimit(key, 'maxConcurrent', $event)"
                 />
               </div>
 
               <template #append>
                 <div class="d-flex align-center ga-1 flex-wrap justify-end key-actions">
                   <v-tooltip
+                    v-if="isEditing"
                     :text="t('channelCard.keyRateLimit')"
                     location="top"
                     :open-delay="150"
@@ -554,13 +581,9 @@
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { useI18n } from '../../i18n'
 import { ApiService } from '../../services/api'
-import type { APIKeyConfig, SiteAccount } from '../../services/api-types'
+import type { APIKeyConfig, KeyRateLimitView, SiteAccount } from '../../services/api-types'
 import { maskApiKey } from '../../utils/apiKeyMask'
-import {
-  disabledKeyReasonLabelKey,
-  isAutoRecoverableDisabledReason,
-  setApiKeyRateLimit
-} from '../../utils/channelApiKeys'
+import { disabledKeyReasonLabelKey, isAutoRecoverableDisabledReason, setKeyRateLimit } from '../../utils/channelApiKeys'
 import type { KeyRateLimitField } from '../../utils/channelApiKeys'
 import { sourceAccountUid } from '../../utils/siteAccess'
 import SiteKeyAssociation from './SiteKeyAssociation.vue'
@@ -602,6 +625,7 @@ interface Props {
   channelId?: number
   proxyUrl?: string
   apiKeyConfigs?: APIKeyConfig[]
+  keyRateLimits?: KeyRateLimitView[]
   channelRateLimitRpm?: string | number | null
   siteBindingAvailable?: boolean
   siteBindableKeys?: string[]
@@ -616,7 +640,7 @@ const props = defineProps<Props>()
 
 const emit = defineEmits<{
   'update:apiKeys': [string[]]
-  'update:apiKeyConfigs': [APIKeyConfig[]]
+  'update:keyRateLimits': [KeyRateLimitView[]]
   'update:proxyUrl': [string]
   'bind-account': [string]
   'view-account': [string]
@@ -669,11 +693,11 @@ let copilotPollTimer: number | null = null
 const hasConfigurableKeys = computed(() => props.serviceType === 'copilot' || props.apiKeys.length > 0)
 const isKeyPaused = (key: string) => props.apiKeyConfigs?.find(config => config.key === key)?.enabled === false
 
+// Key 限速全局只有一份（所有协议、所有渠道共用），这里编辑的是打开时取得的全局值草稿
 const rateLimitEditorKey = ref<string | null>(null)
-const hasKeyRateLimit = (key: string) => {
-  const config = configOf(key)
-  return !!config?.rateLimitRpm || !!config?.rateLimitMaxConcurrent
-}
+const limitOf = (key: string) => props.keyRateLimits?.find(limit => limit.key === key)
+const sharedWithOf = (key: string) => limitOf(key)?.sharedWith ?? []
+const hasKeyRateLimit = (key: string) => !!limitOf(key)?.rpm || !!limitOf(key)?.maxConcurrent
 const toggleRateLimitEditor = (key: string) => {
   rateLimitEditorKey.value = rateLimitEditorKey.value === key ? null : key
 }
@@ -685,8 +709,8 @@ const keyRpmPlaceholder = computed(() => {
     : t('channelEditor.auth.keyRateLimit.rpm.unlimited')
 })
 const updateKeyRateLimit = (key: string, field: KeyRateLimitField, value: unknown) => {
-  const next = setApiKeyRateLimit(props.apiKeyConfigs, key, field, value)
-  if (next && next !== props.apiKeyConfigs) emit('update:apiKeyConfigs', next)
+  const next = setKeyRateLimit(props.keyRateLimits, key, field, value)
+  if (next && next !== props.keyRateLimits) emit('update:keyRateLimits', next)
 }
 const confirmRemoveDisabledKey = (key: string) => {
   if (window.confirm(t('channelCard.confirmRemoveDisabledKey', { key: maskApiKey(key) }))) {
@@ -876,6 +900,15 @@ const getDisabledKeyLabel = (reason: string) => disabledKeyReasonLabelKey(reason
 
 .key-rate-limit-editor > * {
   flex: 1 1 200px;
+}
+
+.key-rate-limit-editor > .key-rate-limit-shared {
+  flex-basis: 100%;
+}
+
+/* 渠道名保留原大小写，避免主题的 .v-chip 大写规则改写 */
+.key-rate-limit-shared .v-chip {
+  text-transform: none;
 }
 
 .section-title {

@@ -117,14 +117,15 @@ type UpstreamConfig struct {
 
 // APIKeyConfig 描述单个 API Key 的附加调度配置。
 type APIKeyConfig struct {
-	Key                      string   `json:"key"`
-	Name                     string   `json:"name,omitempty"`
-	Enabled                  *bool    `json:"enabled,omitempty"`
-	QuotaGroup               string   `json:"quotaGroup,omitempty"`
-	SourceAccountUID         string   `json:"sourceAccountUid,omitempty"`
-	SourceRemoteTokenID      int      `json:"sourceRemoteTokenId,omitempty"`
-	SiteDetached             bool     `json:"siteDetached,omitempty"`
-	RemoteStatus             string   `json:"remoteStatus,omitempty"` // 远端明确停用/过期/分组缺失；空表示未发现限制
+	Key                 string `json:"key"`
+	Name                string `json:"name,omitempty"`
+	Enabled             *bool  `json:"enabled,omitempty"`
+	QuotaGroup          string `json:"quotaGroup,omitempty"`
+	SourceAccountUID    string `json:"sourceAccountUid,omitempty"`
+	SourceRemoteTokenID int    `json:"sourceRemoteTokenId,omitempty"`
+	SiteDetached        bool   `json:"siteDetached,omitempty"`
+	RemoteStatus        string `json:"remoteStatus,omitempty"` // 远端明确停用/过期/分组缺失；空表示未发现限制
+	// 以下四个限速字段已迁移到全局 Config.KeyRateLimits，仅用于读取旧配置与旧客户端写入；保存时并入全局后清除。
 	RateLimitRPM             int      `json:"rateLimitRpm,omitempty"`
 	RateLimitWindowMinutes   int      `json:"rateLimitWindowMinutes,omitempty"` // 滑动窗口时长（秒；JSON 字段名保留为兼容旧配置）
 	RateLimitMaxConcurrent   int      `json:"rateLimitMaxConcurrent,omitempty"`
@@ -495,6 +496,7 @@ type UpstreamUpdate struct {
 	BaseAPIKeyConfigs             []APIKeyConfig                     `json:"baseApiKeyConfigs"`
 	PreserveKeySiteState          bool                               `json:"-"` // 管理端编辑不能作为站点状态的写入者
 	APIKeyConfigs                 []APIKeyConfig                     `json:"apiKeyConfigs"`
+	KeyRateLimits                 []KeyRateLimitUpdate               `json:"keyRateLimits"` // 写入 Key 全局限速，只含需要修改的 Key 与字段
 	Description                   *string                            `json:"description"`
 	Website                       *string                            `json:"website"`
 	InsecureSkipVerify            *bool                              `json:"insecureSkipVerify"`
@@ -617,6 +619,9 @@ type Config struct {
 
 	// 熔断器运行时配置（可选，nil 使用环境变量或代码默认值）
 	CircuitBreaker *CircuitBreakerConfig `json:"circuitBreaker,omitempty"`
+
+	// Key 全局限速：以 Key 指纹为键全局只存一份，所有协议、所有渠道读取同一份并共用计数
+	KeyRateLimits map[string]KeyRateLimit `json:"keyRateLimits,omitempty"`
 }
 
 // FailedKey 失败密钥记录
@@ -738,6 +743,16 @@ func (cm *ConfigManager) GetConfig() Config {
 		cloned.UpstreamModelCapabilities = make(map[string]UpstreamModelCapability, len(cm.config.UpstreamModelCapabilities))
 		for k, v := range cm.config.UpstreamModelCapabilities {
 			cloned.UpstreamModelCapabilities[k] = cloneUpstreamModelCapability(v)
+		}
+	}
+	if cm.config.KeyRateLimits != nil {
+		cloned.KeyRateLimits = make(map[string]KeyRateLimit, len(cm.config.KeyRateLimits))
+		for k, v := range cm.config.KeyRateLimits {
+			if v.AutoFromHeaders != nil {
+				auto := *v.AutoFromHeaders
+				v.AutoFromHeaders = &auto
+			}
+			cloned.KeyRateLimits[k] = v
 		}
 	}
 

@@ -59,7 +59,7 @@ new-api 管理凭据使用带权限范围的访问令牌，完整接入需要 `p
 
 ## 4. Key 状态、限制与恢复
 
-- `apiKeys` 是当前可轮换 Key，`apiKeyConfigs` 保存名称、启用状态、quota group、远端身份、限速、权重和模型限制；`historicalApiKeys` 只用于历史统计聚合。Quota group 表示共享配额，独立于费用倍率。
+- `apiKeys` 是当前可轮换 Key，`apiKeyConfigs` 保存名称、启用状态、quota group、远端身份、权重和模型限制；Key 级限速不随渠道保存，全局只存一份于根配置 `keyRateLimits`（见调度规格）。`historicalApiKeys` 只用于历史统计聚合。Quota group 表示共享配额，独立于费用倍率。
 - 手动暂停与自动拉黑均从可用池排除，但来源、原因和操作记录不同；恢复必须保留 Key 配置快照，不能重复添加或丢失 quota group。
 - 鉴权/权限/余额/周期用量上限（`usage_limit`，如“已达到 5 小时的使用上限”“reached your weekly usage limit”）可禁用整 Key；`usage_limit` 与余额同受渠道 `autoBlacklistBalance` 开关约束，上游正文给出重置时间时记为 `recoverAt` 并到点恢复，详见调度规格；模型不存在等确定性错误优先限制 `(Key,实际模型)`，不影响该 Key 的其他模型。人工还可禁用 `(quotaGroup,模型)`；Web/Desktop 只提供额度组级入口，管理 API 对未分组 Key 仍按单 Key 记录以兼容旧客户端。
 - `disabledKeyModels` 默认有自动恢复时间；定时任务到期清理。整 Key 自动恢复只针对允许的原因，遵循 recoverAt 和最小禁用时间，详见调度规格。

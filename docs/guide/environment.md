@@ -262,18 +262,24 @@ Vectors 仍不支持 capability-test；不要通过模型连通性测试推断 E
 
 `streamToolCallIdleTimeoutMs` 是破坏性字段名，旧 `streamToolCallTimeoutMs` 不再使用。该字段不是工具调用总耗时上限。
 
-#### 渠道级主动限速
+#### 主动限速
 
-每个上游渠道可配置主动限速字段，在请求发往上游前主动限流，规避免费/低额度上游（如 MiMo）的 RPM 限制导致的 429。这些字段位于渠道配置（`config.json` 的各 `*Upstream[]` 项）中，可通过 Web / 桌面端的渠道编辑表单设置：
+在请求发往上游前主动限流，规避免费/低额度上游（如 MiMo、智谱 Coding Plan）的 RPM 或并发限制导致的 429。限速分渠道级与 Key 级两层，均可通过 Web 渠道编辑表单设置。
+
+渠道级字段位于渠道配置（`config.json` 的各 `*Upstream[]` 项）：
 
 | 字段                       | 默认值  | 说明                                                                                                                                                                                                                                                                                                   |
 | -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `rateLimitRpm`             | `0`     | 每分钟请求数上限（令牌桶填充速率 = RPM/60）。`0` 或留空表示不限速。                                                                                                                                                                                                                                    |
-| `rateLimitBurst`           | `0`     | 令牌桶突发容量，允许的瞬时突发请求数。`0` 时自动取 `rateLimitRpm` 的值。                                                                                                                                                                                                                               |
-| `rateLimitMaxConcurrent`   | `0`     | 同时进行的上游请求数上限（信号量）。`0` 表示不限并发。                                                                                                                                                                                                                                                 |
+| `rateLimitRpm`             | `0`     | 渠道内每把 Key 的默认 RPM，按"渠道×Key"分别计数；Key 设置了全局 RPM 时由全局设置接管。`0` 或留空表示不限速。                                                                                                                                                                                           |
+| `rateLimitWindowMinutes`   | `0`     | RPM 滑动窗口，单位为**秒**（字段名沿用旧称以兼容配置），`0` 表示 60 秒。                                                                                                                                                                                                                               |
+| `rateLimitMaxConcurrent`   | `0`     | 整个渠道合计的在途上游请求数上限。`0` 表示不限并发。                                                                                                                                                                                                                                                   |
 | `rateLimitAutoFromHeaders` | `false` | 启用后解析 `Retry-After` / `anthropic-ratelimit-*-reset` / `x-ratelimit-reset` 和 `x-ratelimit-reset-*`：429/5xx 时取各维度最晚有效值，兼容 HTTP-date、RFC3339、duration、epoch 秒/毫秒及相对秒。冷却指示最多延长到当前时间后 1 小时，且不会缩短已有冷却；成功响应仍检查 requests remaining 耗尽信号。 |
 
-限速作用域是**渠道级**（同渠道下所有 API Key 共享同一令牌桶），符合「单账号跨 Key 共享额度」的常见上游计费模型。请求被限速拦截（cooldown / 超出 maxWait 排队上限）时会自动 failover 到其它可用渠道；调度器在选择渠道时会跳过处于 cooldown 的渠道。桌面端一键添加 MiMo 渠道时会内置保守默认 `rateLimitRpm`（官方 RPM 上限的约 80%）。
+Key 级限速位于根配置 `keyRateLimits`，以 Key 的 SHA-256 指纹为键（只存指纹和掩码，不存明文），全局只有一份：同一把 Key 无论出现在哪个协议、哪个渠道，都读取同一组取值并共用 RPM 窗口、在途并发和冷却。字段为 `rpm`、`windowSeconds`（`0` 表示 60 秒）、`maxConcurrent`、`autoFromHeaders`（缺省沿用发起请求的渠道开关）。Web 端在渠道编辑弹窗的 Key 列表中逐把设置 RPM 与最大并发，`autoFromHeaders` 只能改配置文件。旧版写在 `apiKeyConfigs[].rateLimit*` 的取值会在加载或保存时自动并入 `keyRateLimits`，多处取值按最严格合并。
+
+旧字段 `rateLimitBurst` 已废弃，保留仅为兼容，不再生效。
+
+请求被限速拦截（cooldown / 超出排队上限）时会自动 failover 到其它可用 Key 或渠道；调度器选择时会避开处于 cooldown 或接近上限的 Key。桌面端一键添加 MiMo 渠道时会内置保守默认 `rateLimitRpm`（官方 RPM 上限的约 80%）。
 
 #### 命令行运行时路径
 

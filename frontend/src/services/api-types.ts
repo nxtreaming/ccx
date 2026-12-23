@@ -124,12 +124,37 @@ export interface APIKeyConfig {
   sourceRemoteTokenId?: number
   siteDetached?: boolean
   remoteStatus?: string
+  /** @deprecated Key 限速已迁到全局 keyRateLimits，后端保存时会把残留值并入全局并清除 */
   rateLimitRpm?: number
+  /** @deprecated 同 rateLimitRpm */
   rateLimitWindowMinutes?: number
+  /** @deprecated 同 rateLimitRpm */
   rateLimitMaxConcurrent?: number
+  /** @deprecated 同 rateLimitRpm */
   rateLimitAutoFromHeaders?: boolean
   weight?: number
   models?: string[]
+}
+
+/** 渠道更新请求中对单把 Key 全局限速的修改：字段缺省不变，0 清除。 */
+export interface KeyRateLimitUpdate {
+  key: string
+  rpm?: number
+  windowSeconds?: number
+  maxConcurrent?: number
+}
+
+/** 共用同一把 Key 的渠道。 */
+export interface KeyChannelRef {
+  protocol: 'messages' | 'responses' | 'chat' | 'gemini' | 'images' | 'vectors'
+  channelUid: string
+  channelName: string
+}
+
+/** 渠道视图中单把 Key 的全局限速（所有协议、所有渠道共用一份）与共用情况。 */
+export interface KeyRateLimitView extends KeyRateLimitUpdate {
+  autoFromHeaders?: boolean
+  sharedWith?: KeyChannelRef[]
 }
 
 export interface UpstreamModelCapability {
@@ -190,6 +215,8 @@ export interface Channel {
   apiKeys: string[]
   baseApiKeys?: string[] // 仅编辑提交：打开表单时的可用 Key 快照，供后端三方合并，避免复活编辑期间被拉黑的 Key
   apiKeyConfigs?: APIKeyConfig[]
+  // 视图：本渠道中已有全局限速或与其他渠道共用的 Key；提交：只含改动项（KeyRateLimitUpdate）
+  keyRateLimits?: KeyRateLimitView[]
   disabledApiKeys?: DisabledKeyInfo[] // 被拉黑的 API Key
   disabledKeyModels?: DisabledKeyModelInfo[] // 被限制的 (Key, 模型) 组合
   disabledGroupModels?: DisabledGroupModelInfo[] // 人工禁用的 (配额组, 模型) 组合

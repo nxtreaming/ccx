@@ -26,7 +26,7 @@ func TestBuildChannelView_TuningBenchFields(t *testing.T) {
 		ConvertImageURLToB64JSON:    true,
 	}
 
-	view := BuildChannelView(up, 0)
+	view := BuildChannelView(config.Config{}, up, 0)
 
 	assertions := []struct {
 		key      string
@@ -65,7 +65,7 @@ func TestBuildChannelView_RateLimitDefaults(t *testing.T) {
 		ServiceType: "openai",
 	}
 
-	view := BuildChannelView(up, 0)
+	view := BuildChannelView(config.Config{}, up, 0)
 
 	if v, ok := view["rateLimitAutoFromHeaders"]; !ok || v != true {
 		t.Errorf("expected rateLimitAutoFromHeaders=true when nil (default enabled), got %v", v)

@@ -6,8 +6,9 @@ import {
   disabledKeyReasonLabelKey,
   groupModelPolicyKey,
   isAutoRecoverableDisabledReason,
+  keyRateLimitUpdates,
   pausedChannelApiKeyCount,
-  setApiKeyRateLimit
+  setKeyRateLimit
 } from './channelApiKeys'
 
 describe('渠道 Key 状态计数', () => {
@@ -123,39 +124,82 @@ describe('渠道 Key 可调度状态', () => {
   })
 })
 
-describe('单 Key 限速编辑', () => {
-  it('写入已有配置时只改目标字段，保留其他字段且不修改入参', () => {
-    const configs = [
-      { key: 'sk-a', name: 'A', sourceAccountUid: 'acc-1', rateLimitMaxConcurrent: 2 },
-      { key: 'sk-b', weight: 3 }
+describe('Key 全局限速草稿', () => {
+  it('写入已有条目时只改目标字段，保留共用渠道等其他字段且不修改入参', () => {
+    const sharedWith = [{ protocol: 'responses' as const, channelUid: 'r1', channelName: 'codex' }]
+    const limits = [
+      { key: 'sk-a', maxConcurrent: 2, sharedWith },
+      { key: 'sk-b', rpm: 3 }
     ]
-    const next = setApiKeyRateLimit(configs, 'sk-a', 'rateLimitRpm', '4')
+    const next = setKeyRateLimit(limits, 'sk-a', 'rpm', '4')
 
     expect(next).toEqual([
-      { key: 'sk-a', name: 'A', sourceAccountUid: 'acc-1', rateLimitMaxConcurrent: 2, rateLimitRpm: 4 },
-      { key: 'sk-b', weight: 3 }
+      { key: 'sk-a', maxConcurrent: 2, rpm: 4, sharedWith },
+      { key: 'sk-b', rpm: 3 }
     ])
-    expect(next?.[1]).toBe(configs[1])
-    expect(configs[0]).not.toHaveProperty('rateLimitRpm')
+    expect(next?.[1]).toBe(limits[1])
+    expect(limits[0]).not.toHaveProperty('rpm')
   })
 
-  it('Key 没有配置时追加一条，列表为空时新建列表', () => {
-    expect(setApiKeyRateLimit([{ key: 'sk-a', weight: 1 }], 'sk-b', 'rateLimitMaxConcurrent', 4)).toEqual([
-      { key: 'sk-a', weight: 1 },
-      { key: 'sk-b', rateLimitMaxConcurrent: 4 }
+  it('Key 没有条目时追加一条，列表为空时新建列表', () => {
+    expect(setKeyRateLimit([{ key: 'sk-a', rpm: 1 }], 'sk-b', 'maxConcurrent', 4)).toEqual([
+      { key: 'sk-a', rpm: 1 },
+      { key: 'sk-b', maxConcurrent: 4 }
     ])
-    expect(setApiKeyRateLimit(undefined, 'sk-a', 'rateLimitRpm', 10)).toEqual([{ key: 'sk-a', rateLimitRpm: 10 }])
+    expect(setKeyRateLimit(undefined, 'sk-a', 'rpm', 10)).toEqual([{ key: 'sk-a', rpm: 10 }])
   })
 
   it.each([null, '', 0, -1, '2.5', 'abc'])('值为 %j 时清除字段', raw => {
-    const next = setApiKeyRateLimit([{ key: 'sk-a', name: 'A', rateLimitRpm: 4 }], 'sk-a', 'rateLimitRpm', raw)
-    expect(next).toEqual([{ key: 'sk-a', name: 'A' }])
-    expect(next?.[0]).not.toHaveProperty('rateLimitRpm')
+    const next = setKeyRateLimit([{ key: 'sk-a', rpm: 4, maxConcurrent: 1 }], 'sk-a', 'rpm', raw)
+    expect(next).toEqual([{ key: 'sk-a', maxConcurrent: 1 }])
+    expect(next?.[0]).not.toHaveProperty('rpm')
   })
 
-  it('清除一个本来没有配置的 Key 时原样返回', () => {
-    const configs = [{ key: 'sk-a', weight: 1 }]
-    expect(setApiKeyRateLimit(configs, 'sk-b', 'rateLimitRpm', null)).toBe(configs)
-    expect(setApiKeyRateLimit(undefined, 'sk-b', 'rateLimitRpm', '')).toBeUndefined()
+  it('清除一个本来没有条目的 Key 时原样返回', () => {
+    const limits = [{ key: 'sk-a', rpm: 1 }]
+    expect(setKeyRateLimit(limits, 'sk-b', 'rpm', null)).toBe(limits)
+    expect(setKeyRateLimit(undefined, 'sk-b', 'rpm', '')).toBeUndefined()
+  })
+})
+
+describe('Key 全局限速改动项', () => {
+  const opened = [
+    {
+      key: 'sk-a',
+      rpm: 4,
+      maxConcurrent: 2,
+      sharedWith: [{ protocol: 'chat' as const, channelUid: 'c', channelName: 'c' }]
+    },
+    { key: 'sk-shared', sharedWith: [{ protocol: 'chat' as const, channelUid: 'c', channelName: 'c' }] }
+  ]
+
+  it('未改动时不提交', () => {
+    expect(
+      keyRateLimitUpdates(
+        opened.map(limit => ({ ...limit })),
+        opened,
+        ['sk-a', 'sk-shared']
+      )
+    ).toEqual([])
+  })
+
+  it('只提交改动的 Key 与字段，清除的字段提交 0', () => {
+    const draft = [
+      { key: 'sk-a', maxConcurrent: 3 },
+      { key: 'sk-shared', sharedWith: opened[1].sharedWith },
+      { key: 'sk-new', rpm: 5 }
+    ]
+    expect(keyRateLimitUpdates(draft, opened, ['sk-a', 'sk-shared', 'sk-new'])).toEqual([
+      { key: 'sk-a', rpm: 0, maxConcurrent: 3 },
+      { key: 'sk-new', rpm: 5 }
+    ])
+  })
+
+  it('跳过提交前已从渠道移除的 Key，重复 Key 只提交一次', () => {
+    const draft = [
+      { key: 'sk-a', rpm: 9 },
+      { key: 'sk-gone', rpm: 1 }
+    ]
+    expect(keyRateLimitUpdates(draft, opened, ['sk-a', 'sk-a'])).toEqual([{ key: 'sk-a', rpm: 9, maxConcurrent: 0 }])
   })
 })

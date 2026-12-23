@@ -472,6 +472,11 @@ func (s *ChannelScheduler) ShouldDeferForRateLimit(kind ChannelKind, channelUID,
 	if scope != "" {
 		limiter = s.rateLimitManager.ForRequest(apiType, channelUID, scope, cfg)
 	}
+	return s.deferForLimiter(limiter, apiType, channelUID, scope, now)
+}
+
+// deferForLimiter 按限速器的冷却与水位判断是否暂缓新请求；apiType/channelUID/scope 只用于区分水位滞回状态。
+func (s *ChannelScheduler) deferForLimiter(limiter *ratelimit.ChannelLimiter, apiType, channelUID, scope string, now time.Time) (bool, float64, bool) {
 	if limiter == nil {
 		return false, 0, false
 	}
@@ -593,7 +598,7 @@ func rateLimitLoadShedKey(apiType, channelUID, scope string) string {
 	return fmt.Sprintf("%s:%q:%s", apiType, channelUID, scope)
 }
 
-// CredentialRateLimitLoad 合并共享上游冷却与独立 Key 的主动限速水位。
+// CredentialRateLimitLoad 合并配额组冷却、Key 全局限速（跨协议、跨渠道共用）与渠道默认 RPM 的水位。
 func (s *ChannelScheduler) CredentialRateLimitLoad(kind ChannelKind, upstream *config.UpstreamConfig, candidate keypool.Candidate, now time.Time) (bool, float64, bool) {
 	if s == nil || s.rateLimitManager == nil {
 		return false, 0, false
@@ -605,7 +610,18 @@ func (s *ChannelScheduler) CredentialRateLimitLoad(kind ChannelKind, upstream *c
 			}
 		}
 	}
-	return s.ShouldDeferForRateLimit(kind, upstream.ChannelUID, keypool.LimiterScope(candidate.APIKey, ""), keypool.ConfigForCandidate(*upstream, candidate.Config), now)
+	if now.IsZero() {
+		now = time.Now()
+	}
+	keyRateLimit, _ := s.configManager.GetKeyRateLimit(candidate.APIKey)
+	credentialScope := keypool.CredentialScope(candidate.APIKey)
+	credentialLimiter := s.rateLimitManager.ForCredential(credentialScope, keypool.CredentialLimits(keyRateLimit))
+	credentialDeferred, credentialRatio, credentialCooling := s.deferForLimiter(credentialLimiter, "", "", credentialScope, now)
+	if credentialCooling {
+		return true, 1, true
+	}
+	keyDeferred, keyRatio, keyCooling := s.ShouldDeferForRateLimit(kind, upstream.ChannelUID, keypool.LimiterScope(candidate.APIKey, ""), keypool.ChannelDefaultLimits(*upstream, keyRateLimit), now)
+	return credentialDeferred || keyDeferred, max(credentialRatio, keyRatio), keyCooling
 }
 
 func (s *ChannelScheduler) channelRateLimitSoftDeferred(upstream *config.UpstreamConfig, kind ChannelKind, model string, now time.Time) (bool, float64, string, bool) {

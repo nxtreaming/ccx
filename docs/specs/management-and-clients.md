@@ -36,7 +36,7 @@ Web 与 Desktop 刷新同一协议的渠道列表时，通过 `channelUid` 识�
   - half-open 探测中、仅部分模型被限制（Key×模型、quota group×模型）的 Key 仍计入可调度数，只在主徽标提示中列出。
   - 提示只在悬停或聚焦时挂载，避免大量渠道常驻浮层。
   - Web 与 Desktop 编排使用同一套判定：主徽标、暂停、受限、拉黑的计数规则和逐把原因文案由两端共用的模块提供。Desktop 渠道卡片的主徽标沿用原位置并保留 `keys` 后缀。没有运行态数据（旧网关或尚未取到指标）、没有拉黑且没有暂停 Key 时只显示 Key 数量；标题徽标区空间不足时允许换行，不得覆盖后续指标与操作列。
-- Web 渠道编辑弹窗的 Key 列表可逐把设置 RPM 与最大并发，写入 `apiKeyConfigs[].rateLimitRpm` 与 `rateLimitMaxConcurrent`，随渠道保存提交，运行语义见调度规格：Key RPM 留空时沿用渠道 RPM，渠道 RPM 也按每把 Key 单独计数；Key 并发留空即不限，不沿用渠道并发（渠道并发约束整个渠道的合计）。已设置的值以标签显示在该 Key 行。清空或填入非正整数即删除该项，不改动同一 Key 的其他配置与站点字段。Key 级窗口和响应头调速仍只能通过配置文件或管理 API 设置；Desktop 暂不提供该入口。
+- Web 渠道编辑弹窗的 Key 列表可逐把设置 RPM 与最大并发。这是 Key 的全局限速（见调度规格），所有协议、所有渠道读取同一份：弹窗按渠道视图的 `keyRateLimits` 显示全局当前值，已设置的值以标签显示在该 Key 行；该 Key 也用于其他渠道时，编辑区列出共用的协议与渠道名。修改随渠道保存，通过 `keyRateLimits` 只提交与打开时不同的 Key 与字段，避免旧草稿覆盖别处刚做的修改；清空或填入非正整数即清除该字段。新建渠道时不显示该入口，保存后再设置。本次编辑新加入、且已在其他渠道设置过限速的 Key，打开时不显示其全局值，保存后重新打开才可见。Key 级窗口只能通过配置文件或管理 API（`keyRateLimits[].windowSeconds`）设置，响应头调速只能改配置文件；Desktop 暂不提供该入口，但运行时同样遵守全局限速。
 - 未认证只显示认证入口；管理请求 401 不清空现有草稿。切换协议应取消或忽略旧请求，避免旧响应覆盖新页面。
 - 编排写操作绑定点击时的协议和渠道。切换协议后，已启动的恢复、启用及促销仍按顺序写入原渠道；快速添加在创建协议读回渠道索引，按提交时的偏好置顶并促销 300 秒，或仅置底。
 - 编排与 Key 管理的按下标写操作（状态、促销、恢复、排序、Key 增删/暂停/恢复/拉黑恢复/模型限制恢复、渠道更新）都携带渠道身份：`:id` 接口带查询参数 `expectedChannelUid`，排序带与 `order` 逐项对应的 `channelUids`。身份取点击时渠道对象的 `channelUid`；渠道没有 UID（旧网关）时省略参数，沿用按下标写入。服务端返回 409 且 `code=CHANNEL_IDENTITY_CONFLICT` 时，界面提示“渠道列表已变化，已刷新，请重试”（`toast.channelListChanged`）并刷新渠道列表，不显示通用失败，也不伪装成功；编辑弹窗保留草稿与表单内容。渠道编辑保存遇到该冲突时，刷新后按打开时的渠道 UID 在新列表中重新定位下标并更新弹窗持有的下标，表单与 Key 基线保持打开时的快照（Key 基线不随刷新更新，避免把别处的改动当成本次改动），再次保存写入同一 UID；只有刷新成功且 UID 已不在列表中时才关闭编辑弹窗并提示“渠道已被删除”（`toast.channelDeleted`）。其他 4xx/5xx 仍走原有通用失败提示。
@@ -132,7 +132,7 @@ Web 与 Desktop 刷新同一协议的渠道列表时，通过 `channelUid` 识�
 | 配置并发与轮询              | 慢保存、失败、过期响应和后台刷新不覆盖 dirty 草稿或新协议；新增重复提交只发一次请求；渠道身份 409 显示“已刷新，请重试”并刷新列表。                 |
 | 渠道列表加载状态            | 首次加载失败显示错误与重试且不显示空态；重试成功显示列表；后台刷新失败不清空已加载的列表。                                                         |
 | 编辑未保存与保存冲突        | 编辑弹窗有未保存改动时关闭或切换路由需确认，无改动直接离开；保存遇 409 后弹窗按 UID 重新定位并保留表单，可再次保存；渠道已被删除时关闭弹窗并提示。 |
-| Key 级限速编辑              | 编辑弹窗逐把设置 RPM/最大并发后保存，读回一致；清空后删除对应字段；同一 Key 的其他配置与站点字段不变。                                             |
+| Key 级限速编辑              | 编辑弹窗逐把设置 RPM/最大并发后保存，读回一致；同一 Key 在其他协议的渠道编辑中显示相同值并标出共用渠道；清空后删除对应字段；未改动的 Key 不提交。  |
 | 其他 409                    | 子代理路由冲突重新加载并提示；模型连通性测试 409 按操作提示并刷新状态；未知 409 走通用失败。                                                       |
 | 熔断探测中                  | `half_open` 渠道显示“探测中”，与“熔断”“正常”区分。                                                                                                 |
 | Agent 备份状态              | 有备份时显示备份时间且“还原”可用；无备份时“还原”禁用。                                                                                             |
@@ -155,6 +155,7 @@ Web 与 Desktop 刷新同一协议的渠道列表时，通过 `channelUid` 识�
 - Web 页面：`ChannelsView.vue`、`SiteOnboardingView.vue`及组件测试。
 - Web 与 Desktop 编排 Key 状态：后端 `scheduler/key_runtime_state.go`（`KeyRuntimeStates`、`ChannelCooldownUntil`）经 `handlers/channel_metrics_handler.go` 的 `GetChannelDashboard` 下发；可调度判定与提示文案选择在两端共用的 `shared/channel-key-status.ts`（`channelKeySchedulability`、`keyIssueMessage`、`disabledKeyRecoverMessage`），Web 经 `frontend/src/utils/channelApiKeys.ts`、Desktop 经 `desktop/frontend/src/utils/channelKeyStatus.ts` 重导出；展示分别为 `frontend/src/components/channel-orchestration/ChannelKeyStatus.vue` 与 `desktop/frontend/src/components/console/ChannelKeyStatus.vue`。回归为 `frontend/src/utils/channelApiKeys.test.ts`、两端各自的 `ChannelKeyStatus.test.ts` 与 `scheduler/key_runtime_state_test.go`。Desktop 另用真实 `ChannelCard` 临时页在 1180/960 宽度下目测了拉黑计数、标题徽标换行和拉黑提示，未在 Wails 壳中验证；Web 在本地合并候选的真实浏览器中验证了可调度与拉黑计数、周期用量上限提示及预计恢复时间，刷新失败仍保留原有计数。
 - Web 渠道列表四态：`frontend/src/stores/channel.ts` 的 `currentLoadState`/`currentLoadError` 与 `frontend/src/views/ChannelsView.vue`；首次失败、重试成功与后台刷新失败回归见 `frontend/src/views/ChannelsView.test.ts`。
+- Web Key 全局限速编辑：`frontend/src/components/edit-channel/ApiKeyManagementSection.vue`（行标签、共用渠道、编辑区），草稿与差异在 `frontend/src/utils/channelApiKeys.ts` 的 `setKeyRateLimit`/`keyRateLimitUpdates`，提交在 `channelPayload.ts` 的 `buildChannelPayload`（以 `useEditChannelModal.ts` 打开时的 `baselineKeyRateLimits` 为基线）；回归见 `ApiKeyManagementSection.test.ts`、`channelApiKeys.test.ts`、`channelPayload.test.ts` 与 `useEditChannelDraft.test.ts`（未保存检测与只提交改动项）。
 - Web 编辑未保存与冲突重定位：未保存确认在 `frontend/src/composables/useEditChannelModal.ts` 的 `hasUnsavedChanges`/`handleCancel` 和路由守卫，回归见 `useEditChannelDraft.test.ts`；编辑 409 重定位与删除提示在 `useAppController.ts` 的 `saveChannel`，回归见 `useChannelDialogIdentity.test.ts`。
 - Web 浏览器验收（新构建的网关、隔离数据目录）：观察首次读取失败与恢复后的空列表；有渠道时刷新失败仍保留列表；取消放弃保留草稿；并发插入渠道导致旧下标返回 409 后，保留草稿并重试写入原 UID，新渠道保持不变。
 - Web 其他 409：子代理冲突识别在 `SubagentRoutingPanel.vue`，模型连通性测试取消与重测映射在 `useCapabilityTestManager.ts`；回归见 `SubagentRoutingPanel.test.ts` 与 `useChannelDialogIdentity.test.ts`。

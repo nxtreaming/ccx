@@ -7,6 +7,7 @@ import (
 	"github.com/BenedictKing/ccx/internal/config"
 	"github.com/BenedictKing/ccx/internal/keypool"
 	"github.com/BenedictKing/ccx/internal/metrics"
+	"github.com/BenedictKing/ccx/internal/ratelimit"
 )
 
 // KeyRuntimeState 单把现用 Key 的运行态限制，供管理界面判断 Key 当前能否被调度。
@@ -62,18 +63,18 @@ func (s *ChannelScheduler) KeyRuntimeStates(kind ChannelKind, upstream config.Up
 	return states
 }
 
-// credentialCooldownUntil 合并 Key 自身与所属 quota group 的冷却，取较晚者。
+// credentialCooldownUntil 合并 Key 全局冷却（跨协议、跨渠道）与所属 quota group 的冷却，取较晚者。
 func (s *ChannelScheduler) credentialCooldownUntil(apiType, channelUID, key, quotaGroup string, now time.Time) (time.Time, bool) {
 	if s.rateLimitManager == nil {
 		return time.Time{}, false
 	}
-	scopes := []string{keypool.LimiterScope(key, "")}
+	limiters := []*ratelimit.ChannelLimiter{s.rateLimitManager.GetCredential(keypool.CredentialScope(key))}
 	if quotaGroup != "" {
-		scopes = append(scopes, keypool.LimiterScope(key, quotaGroup))
+		limiters = append(limiters, s.rateLimitManager.GetScoped(apiType, channelUID, keypool.LimiterScope(key, quotaGroup)))
 	}
 	var latest time.Time
-	for _, scope := range scopes {
-		if cooling, until := s.rateLimitManager.GetScoped(apiType, channelUID, scope).InCooldown(now); cooling && until.After(latest) {
+	for _, limiter := range limiters {
+		if cooling, until := limiter.InCooldown(now); cooling && until.After(latest) {
 			latest = until
 		}
 	}

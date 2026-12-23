@@ -31,7 +31,7 @@ func GetUpstreams(cfgManager *config.ConfigManager) gin.HandlerFunc {
 		cfg := cfgManager.GetConfig()
 		upstreams := make([]gin.H, len(cfg.VectorsUpstream))
 		for i, up := range cfg.VectorsUpstream {
-			upstreams[i] = common.BuildChannelView(up, i)
+			upstreams[i] = common.BuildChannelView(cfg, up, i)
 		}
 		c.JSON(http.StatusOK, gin.H{"channels": upstreams})
 	}

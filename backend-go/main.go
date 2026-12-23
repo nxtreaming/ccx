@@ -309,14 +309,15 @@ func main() {
 	runGateway(cliOpts, startHTTPServer)
 }
 
-// 渠道只计总并发，凭证独立计算 RPM 和并发。初始化、热重载与请求校验使用相同作用域。
-func channelRateLimits(upstream *config.UpstreamConfig) iter.Seq2[string, ratelimit.Config] {
+// 渠道只计总并发；渠道默认 RPM 按渠道×Key 计数，Key 有全局 RPM 时由全局接管。初始化、热重载与请求校验使用相同作用域。
+func channelRateLimits(cfg config.Config, upstream *config.UpstreamConfig) iter.Seq2[string, ratelimit.Config] {
 	return func(yield func(string, ratelimit.Config) bool) {
 		if !yield("", ratelimit.Config{MaxConcurrent: upstream.RateLimitMaxConcurrent}) {
 			return
 		}
 		for _, candidate := range keypool.CandidatesForModel(upstream, nil, "") {
-			if !yield(keypool.LimiterScope(candidate.APIKey, ""), keypool.ConfigForCandidate(*upstream, candidate.Config)) {
+			keyRateLimit, _ := cfg.KeyRateLimitFor(candidate.APIKey)
+			if !yield(keypool.LimiterScope(candidate.APIKey, ""), keypool.ChannelDefaultLimits(*upstream, keyRateLimit)) {
 				return
 			}
 		}
@@ -324,19 +325,38 @@ func channelRateLimits(upstream *config.UpstreamConfig) iter.Seq2[string, rateli
 }
 
 func applyChannelRateLimits(manager *ratelimit.Manager, cfg config.Config) {
+	synced := make(map[string]bool)
 	for _, apiType := range []string{"Messages", "Chat", "Responses", "Gemini", "Images", "Vectors"} {
 		for _, upstream := range config.UpstreamsForProtocol(cfg, strings.ToLower(apiType)) {
-			for scope, limits := range channelRateLimits(&upstream) {
+			for scope, limits := range channelRateLimits(cfg, &upstream) {
 				manager.GetOrCreateScoped(apiType, upstream.ChannelUID, scope, limits)
+			}
+			// Key 全局限速按指纹只同步一次；设置被删除的 Key 回到不限，保留在途计数与冷却。
+			for _, key := range upstream.APIKeys {
+				scope := keypool.CredentialScope(key)
+				if synced[scope] {
+					continue
+				}
+				synced[scope] = true
+				keyRateLimit, _ := cfg.KeyRateLimitFor(key)
+				manager.SyncCredential(scope, keypool.CredentialLimits(keyRateLimit))
 			}
 		}
 	}
 }
 
 func currentRateLimitConfig(cfg config.Config, apiType, channelUID, scope string) (ratelimit.Config, bool) {
+	if apiType == "" && channelUID == "" {
+		id, ok := keypool.CredentialIDFromScope(scope)
+		if !ok {
+			return ratelimit.Config{}, false
+		}
+		keyRateLimit, _ := cfg.KeyRateLimitByID(id)
+		return keypool.CredentialLimits(keyRateLimit), true
+	}
 	for _, upstream := range config.UpstreamsForProtocol(cfg, strings.ToLower(apiType)) {
 		if upstream.ChannelUID == channelUID {
-			for current, limits := range channelRateLimits(&upstream) {
+			for current, limits := range channelRateLimits(cfg, &upstream) {
 				if current == scope {
 					return limits, true
 				}

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/BenedictKing/ccx/internal/config"
+	"github.com/BenedictKing/ccx/internal/ratelimit"
 )
 
 func ptrBool(v bool) *bool { return &v }
@@ -117,37 +118,79 @@ func TestCandidatesForModel_FailedKeysFiltered(t *testing.T) {
 	}
 }
 
-func TestConfigForCandidate_UsesWindowSeconds(t *testing.T) {
-	up := config.UpstreamConfig{
+func TestKeyRateLimitConfigs(t *testing.T) {
+	enabled, disabled := true, false
+	channel := config.UpstreamConfig{
 		RateLimitRPM:           50,
 		RateLimitWindowMinutes: 120,
 		RateLimitMaxConcurrent: 3,
 	}
 
-	got := ConfigForCandidate(up, config.APIKeyConfig{})
-	if got.WindowSeconds != 120 {
-		t.Fatalf("inherited WindowSeconds = %d, want 120", got.WindowSeconds)
+	tests := []struct {
+		name           string
+		limit          config.KeyRateLimit
+		channel        config.UpstreamConfig
+		wantDefault    ratelimit.Config
+		wantCredential ratelimit.Config
+		wantAuto       bool
+	}{
+		{
+			name:        "无全局设置时渠道默认 RPM 与窗口生效，渠道并发不下放到 Key",
+			channel:     channel,
+			wantDefault: ratelimit.Config{RPM: 50, WindowSeconds: 120},
+			wantAuto:    true,
+		},
+		{
+			name:           "全局 RPM 接管渠道默认 RPM，全局窗口缺省为 0 交给限速器按 60 秒处理",
+			channel:        channel,
+			limit:          config.KeyRateLimit{RPM: 4, MaxConcurrent: 2},
+			wantCredential: ratelimit.Config{RPM: 4, MaxConcurrent: 2},
+			wantAuto:       true,
+		},
+		{
+			name:           "只设全局并发时渠道默认 RPM 仍按渠道×Key 生效",
+			channel:        channel,
+			limit:          config.KeyRateLimit{MaxConcurrent: 4, WindowSeconds: 30},
+			wantDefault:    ratelimit.Config{RPM: 50, WindowSeconds: 120},
+			wantCredential: ratelimit.Config{WindowSeconds: 30, MaxConcurrent: 4},
+			wantAuto:       true,
+		},
+		{
+			name:     "Key 全局响应头开关优先于渠道开关",
+			channel:  config.UpstreamConfig{RateLimitAutoFromHeaders: &enabled},
+			limit:    config.KeyRateLimit{AutoFromHeaders: &disabled},
+			wantAuto: false,
+		},
 	}
-	if got.RPM != 50 {
-		t.Fatalf("inherited RPM = %d, want 50", got.RPM)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ChannelDefaultLimits(tt.channel, tt.limit); got != tt.wantDefault {
+				t.Fatalf("ChannelDefaultLimits = %+v, want %+v", got, tt.wantDefault)
+			}
+			if got := CredentialLimits(tt.limit); got != tt.wantCredential {
+				t.Fatalf("CredentialLimits = %+v, want %+v", got, tt.wantCredential)
+			}
+			if got := AutoFromHeaders(tt.channel, tt.limit); got != tt.wantAuto {
+				t.Fatalf("AutoFromHeaders = %v, want %v", got, tt.wantAuto)
+			}
+		})
 	}
-	if got.MaxConcurrent != 0 {
-		t.Fatalf("channel concurrency should not be inherited by a Key, got %d", got.MaxConcurrent)
-	}
+}
 
-	got = ConfigForCandidate(up, config.APIKeyConfig{
-		RateLimitRPM:           20,
-		RateLimitWindowMinutes: 30,
-		RateLimitMaxConcurrent: 1,
-	})
-	if got.WindowSeconds != 30 {
-		t.Fatalf("overridden WindowSeconds = %d, want 30", got.WindowSeconds)
+func TestCredentialScopeIsSharedPerKey(t *testing.T) {
+	scope := CredentialScope("sk-shared")
+	if scope != CredentialScope("  sk-shared ") {
+		t.Fatalf("同一把 Key 应得到同一作用域: %q", scope)
 	}
-	if got.RPM != 20 {
-		t.Fatalf("overridden RPM = %d, want 20", got.RPM)
+	if scope == CredentialScope("sk-other") || scope == LimiterScope("sk-shared", "") {
+		t.Fatalf("全局作用域不应与其他 Key 或渠道内作用域重合: %q", scope)
 	}
-	if got.MaxConcurrent != 1 {
-		t.Fatalf("overridden MaxConcurrent = %d, want 1", got.MaxConcurrent)
+	id, ok := CredentialIDFromScope(scope)
+	if !ok || id != config.KeyRateLimitID("sk-shared") {
+		t.Fatalf("CredentialIDFromScope = %q, %v", id, ok)
+	}
+	if _, ok := CredentialIDFromScope(LimiterScope("sk-shared", "")); ok {
+		t.Fatal("渠道内作用域不应被识别为全局作用域")
 	}
 }
 

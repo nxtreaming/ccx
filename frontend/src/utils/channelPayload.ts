@@ -2,6 +2,7 @@ import type { Channel, EmbeddingCapability, UpstreamModelCapability } from '../s
 import { normalizeAdvancedChannelOptions } from './channelAdvancedOptions'
 import { deduplicateEquivalentBaseUrls } from './baseUrlSemantics'
 import { builtinUpstreamModelCapabilities } from '../generated/modelRegistry'
+import { keyRateLimitUpdates } from './channelApiKeys'
 
 const DEFAULT_COPILOT_BASE_URL = 'https://api.githubcopilot.com'
 
@@ -53,6 +54,8 @@ export interface ChannelFormLike {
   description: string
   apiKeys: string[]
   apiKeyConfigs?: Channel['apiKeyConfigs']
+  /** Key 全局限速草稿（仅编辑时存在），提交时与打开时的取值对比生成改动项 */
+  keyRateLimits?: Channel['keyRateLimits']
   groupMultiplier?: number | null
   rechargeRate?: number | null
   modelMapping: Record<string, SelectableString>
@@ -103,8 +106,8 @@ export type ChannelProtocol = 'messages' | 'chat' | 'responses' | 'gemini' | 'im
 
 export interface BuildChannelPayloadOptions {
   channelType?: ChannelProtocol
-  /** 编辑时的原渠道；新建时省略。用于只提交用户实际改动的默认能力，并携带 Key 列表基线。 */
-  original?: Pick<Channel, 'defaultCapability' | 'allowUnknownContext' | 'apiKeys'>
+  /** 编辑时的原渠道；新建时省略。用于只提交用户实际改动的默认能力与 Key 全局限速，并携带 Key 列表基线。 */
+  original?: Pick<Channel, 'defaultCapability' | 'allowUnknownContext' | 'apiKeys' | 'keyRateLimits'>
 }
 
 /** 由表单生成渠道默认能力；未填写的字段省略，全部为空时返回空对象。 */
@@ -613,6 +616,9 @@ export function buildChannelPayload(
   // Key 列表基线：后端按“打开时基线 vs 提交值 vs 当前值”合并，编辑期间被自动拉黑的 Key 不会因保存旧快照而重新可用。
   if (options.original) {
     channelData.baseApiKeys = [...(options.original.apiKeys || [])]
+    // Key 全局限速由所有渠道共用：只提交本次改动的 Key 与字段，未改动的不覆盖其他渠道写入的值。
+    const keyRateLimits = keyRateLimitUpdates(form.keyRateLimits, options.original.keyRateLimits, processedApiKeys)
+    if (keyRateLimits.length) channelData.keyRateLimits = keyRateLimits
   }
 
   if (options.channelType === 'vectors') {

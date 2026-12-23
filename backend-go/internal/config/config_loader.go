@@ -129,6 +129,10 @@ func (cm *ConfigManager) loadConfig() (loadErr error) {
 	if warnRetiredSubagentModels(rawConfig) {
 		needSaveDefaults = true
 	}
+	if normalizeKeyRateLimits(&cm.config) {
+		needSaveDefaults = true
+		log.Printf("[Config-Migration] Key 级限速已整理到全局 keyRateLimits（渠道内残留字段并入后清除）")
+	}
 
 	// 兼容旧格式：检测是否需要迁移
 	needMigration := cm.migrateOldFormat()
@@ -636,6 +640,7 @@ func (cm *ConfigManager) normalizeChannelPriorities() bool {
 // 旧配置文件已存在时必须先成功备份，备份失败则中止保存并返回错误，不覆盖主配置。
 func (cm *ConfigManager) saveConfigLocked(config Config) error {
 	normalizeChannelUIDs(&config)
+	normalizeKeyRateLimits(&config)
 	// 备份当前配置
 	if err := cm.backupConfig(); err != nil {
 		return fmt.Errorf("备份配置失败，已中止保存: %w", err)
@@ -999,6 +1004,9 @@ func (cm *ConfigManager) hasConfigChanged(old, new Config) bool {
 	old.CurrentResponsesUpstream = 0
 	new.CurrentUpstream = 0
 	new.CurrentResponsesUpstream = 0
+	// 保存时会把旧版 apiKeyConfigs 限速字段并入全局，比较前先做同样的整理，避免等价重放重复写盘。
+	normalizeKeyRateLimits(&old)
+	normalizeKeyRateLimits(&new)
 
 	oldData, err := json.Marshal(old)
 	if err != nil {

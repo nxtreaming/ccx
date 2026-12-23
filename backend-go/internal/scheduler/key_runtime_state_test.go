@@ -27,7 +27,7 @@ func TestKeyRuntimeStatesReportsCooldownAndCircuit(t *testing.T) {
 	now := time.Now()
 	keyUntil := now.Add(20 * time.Minute)
 	groupUntil := now.Add(40 * time.Minute)
-	sch.rateLimitManager.SetCooldownScoped("Messages", upstream.ChannelUID, keypool.LimiterScope("sk-cool", ""), time.Until(keyUntil), now)
+	sch.rateLimitManager.SetCooldownScoped("", "", keypool.CredentialScope("sk-cool"), time.Until(keyUntil), now)
 	sch.rateLimitManager.SetCooldownScoped("Messages", upstream.ChannelUID, keypool.LimiterScope("sk-group", "shared"), time.Until(groupUntil), now)
 	serviceType := NormalizedMetricsServiceType(ChannelKindMessages, upstream.ServiceType)
 	sch.messagesMetricsManager.RecordFailureWithClass(upstream.BaseURL, "sk-open", serviceType, metrics.FailureClassOverloaded)
@@ -85,5 +85,47 @@ func TestRunDueUsageLimitRecoveries(t *testing.T) {
 	}
 	if again, err := sch.RunDueUsageLimitRecoveries(time.Now()); err != nil || len(again) != 0 {
 		t.Fatalf("second run = %+v, %v", again, err)
+	}
+}
+
+// Key 全局限速跨协议共用：Messages 占满并发或触发冷却后，Responses 渠道选 Key 时同样避开。
+func TestCredentialRateLimitLoadSharedAcrossProtocols(t *testing.T) {
+	messages := config.UpstreamConfig{
+		ChannelUID: "uid-m", Name: "glm-m", BaseURL: "https://glm.example", ServiceType: "claude", Status: "active",
+		APIKeys: []string{"sk-shared"},
+	}
+	responses := config.UpstreamConfig{
+		ChannelUID: "uid-r", Name: "glm-r", BaseURL: "https://glm.example", ServiceType: "responses", Status: "active",
+		APIKeys: []string{"sk-shared"},
+	}
+	sch, cleanup := createTestScheduler(t, config.Config{
+		Upstream:          []config.UpstreamConfig{messages},
+		ResponsesUpstream: []config.UpstreamConfig{responses},
+		KeyRateLimits:     map[string]config.KeyRateLimit{config.KeyRateLimitID("sk-shared"): {MaxConcurrent: 1}},
+	})
+	defer cleanup()
+	responses = sch.configManager.GetConfig().ResponsesUpstream[0]
+	candidate := keypool.CandidatesForModel(&responses, nil, "")[0]
+	now := time.Now()
+
+	if deferred, _, _ := sch.CredentialRateLimitLoad(ChannelKindResponses, &responses, candidate, now); deferred {
+		t.Fatal("idle shared key should not be deferred")
+	}
+	limiter := sch.rateLimitManager.GetCredential(keypool.CredentialScope("sk-shared"))
+	release, err := limiter.Acquire(t.Context(), 0, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deferred, ratio, cooling := sch.CredentialRateLimitLoad(ChannelKindResponses, &responses, candidate, now); !deferred || ratio < 1 || cooling {
+		t.Fatalf("saturated shared key: deferred=%v ratio=%v cooling=%v", deferred, ratio, cooling)
+	}
+	release()
+
+	sch.rateLimitManager.SetCooldownScoped("", "", keypool.CredentialScope("sk-shared"), time.Minute, now)
+	if deferred, _, cooling := sch.CredentialRateLimitLoad(ChannelKindResponses, &responses, candidate, now); !deferred || !cooling {
+		t.Fatalf("cooling shared key: deferred=%v cooling=%v", deferred, cooling)
+	}
+	if states := sch.KeyRuntimeStates(ChannelKindResponses, responses, now); states[0].CooldownUntil == "" {
+		t.Fatalf("responses key state = %+v, want shared cooldown", states[0])
 	}
 }

@@ -595,7 +595,7 @@ func GetChannelDashboard(cfgManager *config.ConfigManager, sch *scheduler.Channe
 		// 1. 构建 channels 数据
 		channels := make([]gin.H, len(upstreams))
 		for i, up := range upstreams {
-			channel := common.BuildChannelView(up, i)
+			channel := common.BuildChannelView(cfg, up, i)
 
 			if channelType == "gemini" {
 				channel["injectDummyThoughtSignature"] = up.InjectDummyThoughtSignature

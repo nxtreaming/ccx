@@ -175,6 +175,9 @@ func (cm *ConfigManager) UpdateChatUpstream(index int, updates UpstreamUpdate, e
 	}
 	shouldResetMetrics = applyAPIKeysUpdate(upstream, updates.APIKeys, index, "Chat 渠道", updates.BaseAPIKeys)
 	applyAPIKeyConfigUpdate(upstream, updates)
+	if err := applyKeyRateLimitUpdates(&next, upstream, updates.KeyRateLimits); err != nil {
+		return false, err
+	}
 	if updates.ModelMapping != nil {
 		upstream.ModelMapping = updates.ModelMapping
 	}

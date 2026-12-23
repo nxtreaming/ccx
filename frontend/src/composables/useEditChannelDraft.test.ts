@@ -169,4 +169,24 @@ describe('渠道编辑未保存确认', () => {
     expect(app.dialogStore.showConfirmDialog).toBe(false)
     expect(router.currentRoute.value.fullPath).toBe('/channels/chat')
   })
+
+  it('修改 Key 全局限速计入未保存改动，保存时只提交改动的 Key 与字段', async () => {
+    const sharedWith = [{ protocol: 'responses' as const, channelUid: 'r1', channelName: 'codex' }]
+    vi.spyOn(api, 'getChannelDashboard').mockImplementation(async () =>
+      dashboard([{ ...row(), keyRateLimits: [{ key: 'key', rpm: 4, maxConcurrent: 2, sharedWith }] }])
+    )
+    const { editor } = await openEditor()
+    expect(editor.hasUnsavedChanges.value).toBe(false)
+
+    editor.form.keyRateLimits = [{ key: 'key', rpm: 6, maxConcurrent: 2, sharedWith }]
+    expect(editor.hasUnsavedChanges.value).toBe(true)
+
+    const update = vi.spyOn(api, 'updateChannel').mockResolvedValue()
+    editor.formRef.value = { validate: async () => ({ valid: true }) }
+    await editor.handleSubmit()
+    await flushPromises()
+    const patch = update.mock.calls[0][2] as Partial<Channel>
+    expect(patch.keyRateLimits).toEqual([{ key: 'key', rpm: 6 }])
+    expect(patch).not.toHaveProperty('apiKeyConfigs')
+  })
 })

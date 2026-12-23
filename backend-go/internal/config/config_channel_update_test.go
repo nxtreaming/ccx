@@ -150,10 +150,23 @@ func TestChannelUpdateKeyConfigReplay(t *testing.T) {
 			{Key: "live-a ", RateLimitRPM: 30},
 		},
 	}
+	// 旧客户端写入的 Key 限速字段保存时迁入全局 keyRateLimits，渠道内不再保留。
 	want := []APIKeyConfig{
-		{Key: "live-b"}, {Key: "live-a", RateLimitRPM: 30},
+		{Key: "live-b"}, {Key: "live-a"},
 		{Key: "retired-z", Name: "last", QuotaGroup: "group"},
-		{Key: "retired-a", Name: "kept"}, {Key: "retired-m", RateLimitRPM: 10},
+		{Key: "retired-a", Name: "kept"}, {Key: "retired-m"},
+	}
+	wantLimits := map[string]int{"live-a": 30, "retired-m": 10}
+	checkLimits := func(t *testing.T, cfg Config) {
+		t.Helper()
+		if len(cfg.KeyRateLimits) != len(wantLimits) {
+			t.Errorf("全局 Key 限速条目数 = %d，期望 %d", len(cfg.KeyRateLimits), len(wantLimits))
+		}
+		for key, rpm := range wantLimits {
+			if limit, ok := cfg.KeyRateLimitFor(key); !ok || limit.RPM != rpm {
+				t.Errorf("%s 全局限速 = %+v ok=%v，期望 RPM=%d", key, limit, ok, rpm)
+			}
+		}
 	}
 	for _, entry := range allChannelUpdateEntries() {
 		t.Run(entry.protocol, func(t *testing.T) {
@@ -181,6 +194,7 @@ func TestChannelUpdateKeyConfigReplay(t *testing.T) {
 			if got := channelForUpdateKind(stored, entry.protocol).APIKeyConfigs; !reflect.DeepEqual(got, want) {
 				t.Errorf("保存的 Key 配置 = %+v，期望 %+v", got, want)
 			}
+			checkLimits(t, stored)
 
 			// 即使误写入相同字节，也能通过固定修改时间检测到。
 			stamp := time.Unix(1000000000, 0)
@@ -202,6 +216,7 @@ func TestChannelUpdateKeyConfigReplay(t *testing.T) {
 			if got := channelForUpdateKind(cm.GetConfig(), entry.protocol).APIKeyConfigs; !reflect.DeepEqual(got, want) {
 				t.Errorf("重放后的 Key 配置 = %+v，期望 %+v", got, want)
 			}
+			checkLimits(t, cm.GetConfig())
 			dir := filepath.Join(filepath.Dir(cm.configFile), "backups")
 			backups, err := os.ReadDir(dir)
 			if err != nil {

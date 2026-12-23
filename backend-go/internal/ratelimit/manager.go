@@ -12,6 +12,7 @@ type limiterKey struct {
 }
 
 // Manager 按协议和稳定渠道 UID 隔离渠道、Key 和配额组限速器。
+// Key 全局限速器的协议与 UID 均为空，同一把 Key 在所有协议、所有渠道共用。
 type Manager struct {
 	mu       sync.RWMutex
 	limiters map[limiterKey]*ChannelLimiter
@@ -104,6 +105,21 @@ func (m *Manager) GetScoped(apiType, channelUID, scope string) *ChannelLimiter {
 	return m.limiters[limiterKey{apiType, channelUID, scope}].touch()
 }
 
+// ForCredential 返回 Key 全局限速器：不分协议与渠道，同一把 Key 共用计数与冷却。
+func (m *Manager) ForCredential(scope string, observed Config) *ChannelLimiter {
+	return m.ForRequest("", "", scope, observed)
+}
+
+// GetCredential 获取已存在的 Key 全局限速器。
+func (m *Manager) GetCredential(scope string) *ChannelLimiter {
+	return m.GetScoped("", "", scope)
+}
+
+// SyncCredential 按现行配置创建或更新 Key 全局限速器，保留在途计数、窗口与冷却。
+func (m *Manager) SyncCredential(scope string, cfg Config) *ChannelLimiter {
+	return m.GetOrCreateScoped("", "", scope, cfg)
+}
+
 // SetCooldownScoped 保留已有配置，只更新运行态冷却。
 func (m *Manager) SetCooldownScoped(apiType, channelUID, scope string, duration time.Duration, now time.Time) {
 	if m != nil && duration > 0 {
@@ -147,9 +163,12 @@ func (m *Manager) GetStatus(now time.Time) map[string]LimiterStatus {
 	defer m.mu.RUnlock()
 	result := make(map[string]LimiterStatus, len(m.limiters))
 	for key, l := range m.limiters {
-		name := key.apiType + ":" + url.QueryEscape(key.channelUID)
-		if key.scope != "" {
-			name += ":" + key.scope
+		name := key.scope
+		if key.apiType != "" || key.channelUID != "" {
+			name = key.apiType + ":" + url.QueryEscape(key.channelUID)
+			if key.scope != "" {
+				name += ":" + key.scope
+			}
 		}
 		result[name] = l.Status(now)
 	}

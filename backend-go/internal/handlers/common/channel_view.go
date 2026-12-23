@@ -5,7 +5,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func BuildChannelView(up config.UpstreamConfig, index int) gin.H {
+// BuildChannelView 构造管理端渠道视图；cfg 用于读取 Key 全局限速与共用该 Key 的其他渠道。
+func BuildChannelView(cfg config.Config, up config.UpstreamConfig, index int) gin.H {
 	status := config.GetChannelStatus(&up)
 	priority := config.GetChannelPriority(&up, index)
 	return gin.H{
@@ -22,6 +23,7 @@ func BuildChannelView(up config.UpstreamConfig, index int) gin.H {
 		"groupMultiplier":               up.GroupMultiplier,
 		"rechargeRate":                  up.RechargeRate,
 		"apiKeyConfigs":                 config.NormalizeAPIKeyConfigsForView(up),
+		"keyRateLimits":                 config.KeyRateLimitViews(cfg, up),
 		"description":                   up.Description,
 		"website":                       up.Website,
 		"insecureSkipVerify":            up.InsecureSkipVerify,

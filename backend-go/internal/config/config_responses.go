@@ -175,6 +175,9 @@ func (cm *ConfigManager) UpdateResponsesUpstream(index int, updates UpstreamUpda
 	}
 	shouldResetMetrics = applyAPIKeysUpdate(upstream, updates.APIKeys, index, "Responses 渠道", updates.BaseAPIKeys)
 	applyAPIKeyConfigUpdate(upstream, updates)
+	if err := applyKeyRateLimitUpdates(&next, upstream, updates.KeyRateLimits); err != nil {
+		return false, err
+	}
 	if updates.ModelMapping != nil {
 		upstream.ModelMapping = updates.ModelMapping
 	}

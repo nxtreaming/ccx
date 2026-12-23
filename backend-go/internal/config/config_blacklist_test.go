@@ -268,11 +268,12 @@ func TestBlacklistRestorePreservesKeyMetadata(t *testing.T) {
 	if dk.Config.QuotaGroup != "account-1" {
 		t.Fatalf("Config.QuotaGroup = %q, want account-1", dk.Config.QuotaGroup)
 	}
-	if dk.Config.RateLimitRPM != 20 {
-		t.Fatalf("Config.RateLimitRPM = %d, want 20", dk.Config.RateLimitRPM)
+	// 限速已迁入全局设置：快照不再携带，拉黑期间全局取值仍保留。
+	if hasLegacyKeyRateLimit(*dk.Config) {
+		t.Fatalf("Config 快照仍含限速字段: %+v", *dk.Config)
 	}
-	if dk.Config.RateLimitMaxConcurrent != 2 {
-		t.Fatalf("Config.RateLimitMaxConcurrent = %d, want 2", dk.Config.RateLimitMaxConcurrent)
+	if limit, ok := cfg.KeyRateLimitFor("sk-a"); !ok || limit.RPM != 20 || limit.MaxConcurrent != 2 {
+		t.Fatalf("拉黑后全局限速 = %+v ok=%v, want RPM=20 MaxConcurrent=2", limit, ok)
 	}
 	if dk.Config.Weight != 3 {
 		t.Fatalf("Config.Weight = %d, want 3", dk.Config.Weight)
@@ -307,8 +308,8 @@ func TestBlacklistRestorePreservesKeyMetadata(t *testing.T) {
 	if restoredCfg.QuotaGroup != "account-1" {
 		t.Fatalf("restored QuotaGroup = %q, want account-1", restoredCfg.QuotaGroup)
 	}
-	if restoredCfg.RateLimitRPM != 20 {
-		t.Fatalf("restored RateLimitRPM = %d, want 20", restoredCfg.RateLimitRPM)
+	if limit, ok := cfg.KeyRateLimitFor("sk-a"); !ok || limit.RPM != 20 {
+		t.Fatalf("恢复后全局限速 = %+v ok=%v, want RPM=20", limit, ok)
 	}
 	if restoredCfg.Weight != 3 {
 		t.Fatalf("restored Weight = %d, want 3", restoredCfg.Weight)
@@ -733,7 +734,6 @@ func TestBlacklistKeyConfigSnapshotDeepCopy(t *testing.T) {
 	cm.config.Upstream[0].APIKeyConfigs[0].Weight = 9
 	cm.config.Upstream[0].APIKeyConfigs[0].Models[0] = "mutated-model"
 	cm.config.Upstream[0].APIKeyConfigs[0].Enabled = &falseVal
-	cm.config.Upstream[0].APIKeyConfigs[0].RateLimitAutoFromHeaders = &falseVal
 	cm.mu.Unlock()
 
 	cfg := cm.GetConfig()
@@ -750,8 +750,8 @@ func TestBlacklistKeyConfigSnapshotDeepCopy(t *testing.T) {
 	if dk.Config.Enabled == nil || !*dk.Config.Enabled {
 		t.Fatalf("snapshot Enabled = %v, want true", dk.Config.Enabled)
 	}
-	if dk.Config.RateLimitAutoFromHeaders == nil || !*dk.Config.RateLimitAutoFromHeaders {
-		t.Fatalf("snapshot RateLimitAutoFromHeaders = %v, want true", dk.Config.RateLimitAutoFromHeaders)
+	if limit, ok := cfg.KeyRateLimitFor("sk-1"); !ok || limit.AutoFromHeaders == nil || !*limit.AutoFromHeaders {
+		t.Fatalf("全局 AutoFromHeaders = %+v ok=%v, want true", limit, ok)
 	}
 	if dk.Config.Weight != 5 {
 		t.Errorf("snapshot Weight = %d, want 5", dk.Config.Weight)
@@ -845,8 +845,8 @@ func TestRestoreDisabledKeysRestoresConfig(t *testing.T) {
 	if restoredConfig.Weight != 3 {
 		t.Errorf("restored Weight = %d, want 3", restoredConfig.Weight)
 	}
-	if restoredConfig.RateLimitRPM != 100 {
-		t.Errorf("restored RateLimitRPM = %d, want 100", restoredConfig.RateLimitRPM)
+	if limit, ok := cfg.KeyRateLimitFor("sk-1"); !ok || limit.RPM != 100 {
+		t.Errorf("恢复后全局限速 = %+v ok=%v, want RPM=100", limit, ok)
 	}
 	if restoredConfig.Name != "primary-key" {
 		t.Errorf("restored Name = %q, want primary-key", restoredConfig.Name)

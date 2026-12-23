@@ -364,11 +364,13 @@ func TryUpstreamWithAllKeys(
 				upstreamCopy.ModelMapping[model] = mappingDecision.Model
 			}
 
-			// 渠道只限制总并发与服务冷却；RPM 由当前 Key 单独扣减。
+			// 渠道只限制总并发与服务冷却；Key 全局限速跨协议、跨渠道共用计数；渠道默认 RPM 按渠道×Key 计数。
+			keyRateLimit, _ := cfgManager.GetKeyRateLimit(apiKey)
 			if rateLimitMgr != nil {
 				const maxRateLimitWait = 10 * time.Second
 				now := time.Now()
-				keyLimiter := rateLimitMgr.ForRequest(apiType, upstream.ChannelUID, selection.CredentialID, keypool.ConfigForCandidate(*upstream, selection.Config))
+				credentialLimiter := rateLimitMgr.ForCredential(keypool.CredentialScope(apiKey), keypool.CredentialLimits(keyRateLimit))
+				keyLimiter := rateLimitMgr.ForRequest(apiType, upstream.ChannelUID, selection.CredentialID, keypool.ChannelDefaultLimits(*upstream, keyRateLimit))
 				if selection.QuotaGroup != "" {
 					if quotaLimiter := rateLimitMgr.GetScoped(apiType, upstream.ChannelUID, selection.LimiterScope); quotaLimiter != nil {
 						if cooling, _ := quotaLimiter.InCooldown(now); cooling {
@@ -386,16 +388,26 @@ func TryUpstreamWithAllKeys(
 					failedKeys[apiKey] = true
 					continue
 				}
-				releaseKey, rlErr := keyLimiter.Acquire(c.Request.Context(), maxRateLimitWait, time.Now())
+				releaseCredential, rlErr := credentialLimiter.Acquire(c.Request.Context(), maxRateLimitWait, time.Now())
 				if rlErr != nil {
 					releaseChannel()
 					lastError = rlErr
-					RequestLogf(c, "[%s-RateLimit] Key 限速器拦截: scope=%s, err=%v，尝试下一个 Key/渠道", apiType, selection.CredentialID, rlErr)
+					RequestLogf(c, "[%s-RateLimit] Key 全局限速器拦截: key=%s, err=%v，尝试下一个 Key/渠道", apiType, utils.MaskAPIKey(apiKey), rlErr)
+					failedKeys[apiKey] = true
+					continue
+				}
+				releaseKey, rlErr := keyLimiter.Acquire(c.Request.Context(), maxRateLimitWait, time.Now())
+				if rlErr != nil {
+					releaseCredential()
+					releaseChannel()
+					lastError = rlErr
+					RequestLogf(c, "[%s-RateLimit] 渠道默认 RPM 拦截: scope=%s, err=%v，尝试下一个 Key/渠道", apiType, selection.CredentialID, rlErr)
 					failedKeys[apiKey] = true
 					continue
 				}
 				activeRateLimitRelease = func() {
 					releaseKey()
+					releaseCredential()
 					releaseChannel()
 				}
 			}
@@ -529,14 +541,18 @@ func TryUpstreamWithAllKeys(
 			}
 
 			// 配额响应只影响本次出站使用的凭证；5xx 服务退避仍可冷却渠道。
+			// 未分组 Key 的冷却记在 Key 全局限速器上，所有协议、所有渠道一同避开；配额组冷却仍在本渠道内共享。
 			if rateLimitMgr != nil {
 				now := time.Now()
 				if resp.StatusCode >= 500 && upstream.IsRateLimitAutoFromHeadersEnabled() {
 					channelLimiter.ApplyUpstreamHints(resp.Header, resp.StatusCode, now)
-				} else if keypool.ConfigForCandidate(*upstream, selection.Config).AutoFromHeaders {
-					limiter := rateLimitMgr.GetScoped(apiType, upstream.ChannelUID, selection.LimiterScope)
-					if limiter == nil && selection.QuotaGroup != "" {
-						limiter = rateLimitMgr.GetOrCreateScoped(apiType, upstream.ChannelUID, selection.LimiterScope, ratelimit.Config{})
+				} else if keypool.AutoFromHeaders(*upstream, keyRateLimit) {
+					limiter := rateLimitMgr.ForCredential(keypool.CredentialScope(apiKey), keypool.CredentialLimits(keyRateLimit))
+					if selection.QuotaGroup != "" {
+						limiter = rateLimitMgr.GetScoped(apiType, upstream.ChannelUID, selection.LimiterScope)
+						if limiter == nil {
+							limiter = rateLimitMgr.GetOrCreateScoped(apiType, upstream.ChannelUID, selection.LimiterScope, ratelimit.Config{})
+						}
 					}
 					limiter.ApplyUpstreamHints(resp.Header, resp.StatusCode, now)
 				}

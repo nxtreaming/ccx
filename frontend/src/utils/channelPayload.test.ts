@@ -21,7 +21,7 @@ describe('buildChannelPayload', () => {
       rechargeRate: 1.2,
       apiKeyConfigs: [
         { key: 'sk-1', quotaGroup: 'shared' },
-        { key: 'sk-2', weight: 2, rateLimitRpm: 4, rateLimitMaxConcurrent: 4 }
+        { key: 'sk-2', weight: 2 }
       ],
       modelMapping: { 'gpt-5': 'gpt-5.4' },
       reasoningMapping: { 'gpt-5': 'max' },
@@ -57,15 +57,7 @@ describe('buildChannelPayload', () => {
     expect(result.rechargeRate).toBe(1.2)
     expect(result.apiKeyConfigs).toEqual([
       { key: 'sk-1', name: undefined, quotaGroup: 'shared', models: undefined },
-      {
-        key: 'sk-2',
-        weight: 2,
-        rateLimitRpm: 4,
-        rateLimitMaxConcurrent: 4,
-        name: undefined,
-        quotaGroup: undefined,
-        models: undefined
-      }
+      { key: 'sk-2', weight: 2, name: undefined, quotaGroup: undefined, models: undefined }
     ])
     expect(result.modelMapping).toEqual({ 'gpt-5': 'gpt-5.4' })
     expect(result.reasoningMapping).toEqual({ 'gpt-5': 'max' })
@@ -1039,5 +1031,23 @@ describe('buildChannelPayload 编辑提交语义（默认能力与 Key 基线）
     expect(payload.apiKeys).toEqual(['a', 'new-key'])
     payload.baseApiKeys?.push('mutated')
     expect(original.apiKeys).toEqual(['a', 'b'])
+  })
+
+  it('Key 全局限速只在编辑时按差异提交，未改动或新建渠道不带该字段', () => {
+    const openedLimits = [{ key: 'a', rpm: 4 }]
+    const withLimits = { ...original, keyRateLimits: openedLimits }
+    expect(
+      'keyRateLimits' in buildChannelPayload(form({ keyRateLimits: [{ key: 'a', rpm: 4 }] }), { original: withLimits })
+    ).toBe(false)
+    expect('keyRateLimits' in buildChannelPayload(form({ keyRateLimits: [{ key: 'a', rpm: 9 }] }))).toBe(false)
+
+    const changed = buildChannelPayload(
+      form({ apiKeys: [' a ', 'b'], keyRateLimits: [{ key: 'a' }, { key: 'b', maxConcurrent: 2 }] }),
+      { original: withLimits }
+    )
+    expect(changed.keyRateLimits).toEqual([
+      { key: 'a', rpm: 0 },
+      { key: 'b', maxConcurrent: 2 }
+    ])
   })
 })

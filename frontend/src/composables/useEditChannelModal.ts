@@ -149,6 +149,7 @@ export function useEditChannelModal(props: ResolvedEditChannelModalProps, emit: 
     description: '',
     apiKeys: [] as string[],
     apiKeyConfigs: undefined as Channel['apiKeyConfigs'],
+    keyRateLimits: undefined as Channel['keyRateLimits'],
     groupMultiplier: null as number | null,
     rechargeRate: null as number | null,
     modelMapping: {} as Record<string, string>,
@@ -766,6 +767,8 @@ export function useEditChannelModal(props: ResolvedEditChannelModalProps, emit: 
 
   // 打开编辑时的可用 Key 快照：随保存提交给后端做三方合并，编辑期间被自动拉黑的 Key 不会因旧快照重新可用。
   const baselineApiKeys = ref<string[]>([])
+  // 打开编辑时的 Key 全局限速快照：只提交相对它的改动，编辑期间其他渠道写入的值不会被旧草稿覆盖。
+  const baselineKeyRateLimits = ref<Channel['keyRateLimits']>(undefined)
 
   const buildSubmitPayload = () => {
     const editing = isEditing.value ? props.channel : undefined
@@ -775,7 +778,8 @@ export function useEditChannelModal(props: ResolvedEditChannelModalProps, emit: 
         ? {
             defaultCapability: editing.defaultCapability,
             allowUnknownContext: editing.allowUnknownContext,
-            apiKeys: baselineApiKeys.value
+            apiKeys: baselineApiKeys.value,
+            keyRateLimits: baselineKeyRateLimits.value
           }
         : undefined
     })
@@ -871,6 +875,8 @@ export function useEditChannelModal(props: ResolvedEditChannelModalProps, emit: 
     form.apiKeys = []
     baselineApiKeys.value = []
     form.apiKeyConfigs = undefined
+    form.keyRateLimits = undefined
+    baselineKeyRateLimits.value = undefined
     form.groupMultiplier = null
     form.rechargeRate = null
     form.modelMapping = {}
@@ -970,6 +976,8 @@ export function useEditChannelModal(props: ResolvedEditChannelModalProps, emit: 
           models: cfg.models ? [...cfg.models] : undefined
         }))
       : undefined
+    baselineKeyRateLimits.value = channel.keyRateLimits ?? []
+    form.keyRateLimits = baselineKeyRateLimits.value.map(limit => ({ ...limit }))
 
     form.modelMapping = { ...(channel.modelMapping || {}) }
     form.modelCapabilitiesText =

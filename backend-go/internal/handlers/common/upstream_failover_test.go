@@ -922,8 +922,14 @@ func TestUpstreamRetryAfterUsesCredentialQuotaFor429(t *testing.T) {
 				if len(tc.configs) > 0 {
 					group = tc.configs[0].QuotaGroup
 				}
-				scope := keypool.LimiterScope("sk-first", group)
-				if scoped := manager.GetScoped("Messages", upstream.ChannelUID, scope); scoped == nil {
+				// 未分组 Key 冷却记在全局限速器上；配额组冷却仍在本渠道内共享。
+				scope := keypool.CredentialScope("sk-first")
+				scoped := manager.GetCredential(scope)
+				if group != "" {
+					scope = keypool.LimiterScope("sk-first", group)
+					scoped = manager.GetScoped("Messages", upstream.ChannelUID, scope)
+				}
+				if scoped == nil {
 					t.Fatalf("missing cooldown scope %s", scope)
 				} else if cooling, _ := scoped.InCooldown(time.Now()); !cooling {
 					t.Fatalf("scope %s should still be in cooldown", scope)

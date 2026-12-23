@@ -16,16 +16,16 @@
 
 ## 2. 渠道状态与配置契约
 
-| 配置                     | 现行语义                                                                                                                                                   |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `status`                 | `active` 参与普通调度；`suspended` 暂停；`disabled` 为备用池，不参与普通请求。共享的鉴权、Key 和运行保护状态不因界面展示而消失。                           |
-| `priority`               | 数字越小越优先；未显式设置时按当前索引/归一化结果排序。拖拽排序持久修改顺序，不等于 Promotion。                                                            |
-| `promotionUntil`         | 有效期内的普通渠道临时优先，可绕过自动健康检查尝试一次；受 Key、运行 cooldown 和硬约束限制。                                                               |
-| `X-Channel`              | 按渠道名称显式指定；仍需通过模型、前缀、上下文、子代理参与、本次失败及运行可用性（active、有 Key、无运行 cooldown、熔断非 open）检查，不自动换到别的渠道。 |
-| `modelFallbackPolicies`  | 用户显式配置请求模型、顺序、最大尝试和重试窗口；不是按内容智能选模。                                                                                       |
-| `circuitBreakerDisabled` | 仅关闭该渠道自动熔断过滤，不关闭鉴权/余额拉黑、人工状态、模型约束或限速 cooldown。                                                                         |
-| 限速字段                 | RPM 和最大并发为 0 表示不限；窗口 JSON 名保留 `rateLimitWindowMinutes`，当前值按秒解释；可显式启用响应头冷却。                                             |
-| 流式超时                 | 渠道值 0 继承全局，-1 禁用，正数覆盖；全局默认首内容 90 秒、活动空闲 90 秒、工具调用空闲 300 秒。                                                          |
+| 配置                     | 现行语义                                                                                                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `status`                 | `active` 参与普通调度；`suspended` 暂停；`disabled` 为备用池，不参与普通请求。共享的鉴权、Key 和运行保护状态不因界面展示而消失。                                   |
+| `priority`               | 数字越小越优先；未显式设置时按当前索引/归一化结果排序。拖拽排序持久修改顺序，不等于 Promotion。                                                                    |
+| `promotionUntil`         | 有效期内的普通渠道临时优先，可绕过自动健康检查尝试一次；受 Key、运行 cooldown 和硬约束限制。                                                                       |
+| `X-Channel`              | 按渠道名称显式指定；仍需通过模型、前缀、上下文、子代理参与、本次失败及运行可用性（active、有 Key、无运行 cooldown、熔断非 open）检查，不自动换到别的渠道。         |
+| `modelFallbackPolicies`  | 用户显式配置请求模型、顺序、最大尝试和重试窗口；不是按内容智能选模。                                                                                               |
+| `circuitBreakerDisabled` | 仅关闭该渠道自动熔断过滤，不关闭鉴权/余额拉黑、人工状态、模型约束或限速 cooldown。                                                                                 |
+| 限速字段                 | RPM 和最大并发为 0 表示不限；窗口 JSON 名保留 `rateLimitWindowMinutes`，当前值按秒解释；可显式启用响应头冷却。Key 级限速不在渠道内保存，见根配置 `keyRateLimits`。 |
+| 流式超时                 | 渠道值 0 继承全局，-1 禁用，正数覆盖；全局默认首内容 90 秒、活动空闲 90 秒、工具调用空闲 300 秒。                                                                  |
 
 - 未配置环境或调校台时，全局熔断默认滑动窗口 20、失败率阈值 70%、连续可重试失败阈值 5；调校台保存的 `circuitBreaker` 优先于同名环境兜底。
 - 非流式请求和响应头超时支持全局及渠道覆盖；流式请求由响应头和流式健康字段控制，不能套用非流式总超时。
@@ -72,12 +72,15 @@
 
 ### 主动限速与冷却
 
-- 同渠道热重载沿 UID 保留许可和等待队列；不同 UID 接替原索引时独立计数。并发许可按入队先后授予仍在等待的请求，取消或超时的等待者不占用名额。
+- 同渠道热重载沿 UID 保留许可和等待队列；不同 UID 接替原索引时独立计数。Key 全局计数按 Key 指纹保留，不随渠道增删、重排或改名重置。并发许可按入队先后授予仍在等待的请求，取消或超时的等待者不占用名额。
 
-- 常规 HTTP 代理的 `rateLimitRpm` 是每个 Key 的默认请求数上限，按 Key 单独计数；Key 的显式 RPM 和窗口覆盖渠道默认值。渠道最大并发数仍约束整个渠道，Key 的并发设置仅约束该 Key。
+- Key 级限速（RPM、窗口、最大并发、响应头调速开关）全局只存一份：根配置 `keyRateLimits` 以 Key 指纹（`utils.APIKeyID`，SHA-256 十六进制）为键，只保存指纹、掩码和取值，不保存明文。所有协议、所有渠道读取同一份并共用同一套计数（RPM 窗口、在途并发与冷却），同一把 Key 不会因渠道不同而得到不同上限。字段为 `rpm`、`windowSeconds`（0=60 秒）、`maxConcurrent`、`autoFromHeaders`（缺省沿用发起请求的渠道开关）。
+- 渠道 `rateLimitRpm` 与窗口是该渠道内每把 Key 的默认 RPM，按"渠道×Key"单独计数，只在该 Key 没有全局 RPM 时生效；Key 有全局 RPM 时由全局设置接管。渠道最大并发约束整个渠道的合计。一次常规 HTTP 尝试依次取得渠道并发、Key 全局限速、渠道默认 RPM 三类许可，任一失败即释放已取得的许可并换 Key 或渠道。
+- 写入 Key 全局限速只走渠道更新请求的 `keyRateLimits` 列表：每项以完整 `key` 定位，`rpm`/`windowSeconds`/`maxConcurrent` 缺省不变，数值 0 清除，负数拒绝；`autoFromHeaders` 只能通过配置文件设置。Key 必须在本次更新后属于该渠道（现用或禁用列表），否则整次更新失败。条目所有字段都清空时删除。渠道 `apiKeyConfigs` 不再保存限速字段：旧配置与旧客户端写入的 `apiKeyConfigs[].rateLimit*`（含禁用 Key 的配置快照）在保存时并入全局并从渠道中清除，多处取值按最严格合并（RPM 与并发取最小正值，窗口取最大值，响应头调速任一开启即开启）。不再被任何渠道的现用列表、禁用列表或 `apiKeyConfigs` 引用的 Key 条目在保存时删除（历史 Key 的元数据仍在时保留其限速，以便恢复）。保存前的变更检测先做同样的整理，旧客户端等价重放不会重复写盘。
+- 渠道视图返回 `keyRateLimits`，列出本渠道中已有全局限速或与其他渠道共用的 Key：完整 `key`（与该视图已返回的 Key 列表同等鉴权）、全局取值和 `sharedWith`（共用该 Key 的其他渠道的协议、UID 与名称）。
 - 渠道和 Key 的并发许可随请求释放，同一许可重复释放只生效一次。热更新上限保留全部在途计数，包括不限并发时取得的许可。扩容或改为 0（不限）时唤醒可放行的等待者，缩容后须等在途数低于新上限才放行。等待仍可取消或超时，调整并发上限保留 RPM 窗口记录和冷却截止时间。
 - 新对话优先选择低于 50% 水位的可用 Key；都超过水位时仍可以使用有剩余容量的 Key。已有对话优先复用最后成功的 Key，只有 Key 已满、冷却、熔断、禁用或模型不兼容才尝试其他 Key。没有可立即发送的 Key 时使用有界排队；排队超时后继续 failover。
-- `rateLimitAutoFromHeaders=true` 时解析 `Retry-After`、Anthropic 和 OpenAI reset/remaining 头。429 和剩余额度耗尽只冷却实际使用的 Key 或显式共享的 quota group；共享上游配额的多个 Key 仍各自计算主动 RPM。5xx 退避保留渠道作用域。
+- `rateLimitAutoFromHeaders=true`（或 Key 全局 `autoFromHeaders=true`）时解析 `Retry-After`、Anthropic 和 OpenAI reset/remaining 头。429 和剩余额度耗尽只冷却实际使用的 Key 或显式共享的 quota group：未分组 Key 的冷却记在该 Key 的全局计数上，所有协议、所有渠道一同避开；quota group 冷却仍只在本渠道内共享。共享上游配额的多个 Key 仍各自计算主动 RPM。5xx 退避保留渠道作用域。
 - 冷却只延长不缩短，最多到当前时间后 1 小时；热更新配置保留已有 cooldown 和运行令牌。
 
 ## 5. 状态、异常与恢复边界
@@ -110,6 +113,7 @@
 | 绑定来源不支持模型             | 429 后同组其他 Key 能接手；后续请求跳过受限组合，原 Key 仍能请求其他模型。                                                                                                                                                                                |
 | 熔断与关闭开关                 | open→half-open→closed/open 正确；关闭自动熔断后鉴权/余额/限速仍拦截。                                                                                                                                                                                     |
 | 限流水位与响应头               | 50%/30%+5 分钟状态正确，冷却不缩短且最长 1 小时，取消排队及时退出。                                                                                                                                                                                       |
+| Key 全局限速                   | 同一把 Key 在不同协议的渠道中共用 RPM、并发与冷却计数，任一渠道读到的取值相同；更新只改提交的字段，非本渠道 Key 被拒绝；旧配置迁移取最严格值且渠道配置不再含限速字段；无引用的条目被清理。                                                                |
 | 提交后断流和取消               | 不拼流、不继续重试，终态不被误记成功。                                                                                                                                                                                                                    |
 | 定时恢复                       | 三个 UTC 槽位、错过补跑、recoverAt、最小 1 小时和失败检查点行为正确；恢复后仅 `open` 的 Key 转 half-open，`closed` Key 不变。                                                                                                                             |
 | 周期用量上限                   | 智谱 1308 与 Kimi 周限额按 `usage_limit` 拉黑，速率/频率限流不拉黑；正文重置时间成为 `recoverAt`，到点后一分钟内恢复；无重置时间走槽位。                                                                                                                  |
@@ -127,5 +131,6 @@
 - 请求预算与故障转移：`common/retry_budget.go`、`multi_channel_failover.go`、`upstream_failover.go`及对应集成测试。加密续轮关闭模型候选链见 `common/multi_channel_failover.go` 的 `HandleMultiChannelFailoverWithSelectionFilter`（`preserveTraceAffinity` 成立即不采用回退策略，判定入口 `common/responses_affinity.go`）；回归 `common/model_fallback_test.go` 的 `TestResponsesEncryptedContinuationDisablesModelFallbackChain`（主对话带 `encrypted_content` / `previous_response_id` 只尝试原模型，无续轮字段时候选链照常）。仅用本地假渠道验证，未在真实 Codex 客户端复测。
 - 熔断：`metrics/channel_metrics_circuit.go`、`channel_metrics_circuit_breaker_test.go`。
 - 渠道级手动 Resume：`config/channel_resume.go` 的 `ResumeChannelKeys`（余额/配额自动恢复原因及手动 `authentication_error`；不恢复 permission/remote deleted/人工暂停），由 `handlers/channel_metrics_handler.go` 的 `ResumeChannel` 调用；Promotion 只写促销期见 `config/channel_orchestration.go` 的 `setChannelPromotion`，不恢复 Key 的回归见 `config_channel_orchestration_test.go`。Web 编排区分人工暂停与熔断的回归见 `frontend/src/components/ChannelOrchestration.test.ts`，Desktop 见 `desktop/frontend/src/components/console/ChannelManager.test.ts`；仅做组件测试，未在真实界面目测。
+- Key 全局限速：存储、整理、更新与视图见 `config/key_rate_limits.go`，回归见 `config/key_rate_limits_test.go`（最严格合并、写时复制、引用清理、跨协议读写同值、旧配置加载迁移），黑名单快照与等价重放见 `config_blacklist_test.go`、`config_channel_update_test.go`。限速器作用域见 `keypool/keyconfig.go` 的 `CredentialScope` / `ChannelDefaultLimits`，热重载同步见 `backend-go/main.go` 的 `applyChannelRateLimits` / `currentRateLimitConfig` 及 `rate_limit_config_test.go`（含跨协议共用并发）；调度避让见 `scheduler/select.go` 的 `CredentialRateLimitLoad` 及 `key_runtime_state_test.go`。
 - 主动限速：`ratelimit/limiter.go`、`hints.go`、`keypool/keyconfig.go`及包内测试。Messages 假上游覆盖按 Key 独立计数、共享配额组、已有与新对话分流。原生 Responses WebSocket 和上游 compact 的独立传输路径不在此规则内。智谱 429/1308 的出站次数、共享配额组和 5xx 渠道退避见 `upstream_failover_test.go` 的本地假上游测试；未再次请求真实上游。
 - 调度轨迹：`scheduler/selection_trace.go` 生成摘要，经 `handlers/common/channel_log_helper.go` 写入渠道日志 `selectionTraceSummary`，Web `ChannelLogsDialog.vue` 不展示，仅随复制日志导出。

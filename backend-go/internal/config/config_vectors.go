@@ -217,6 +217,9 @@ func (cm *ConfigManager) UpdateVectorsUpstream(index int, updates UpstreamUpdate
 	}
 	shouldResetMetrics = applyAPIKeysUpdate(upstream, updates.APIKeys, index, "Vectors 渠道", updates.BaseAPIKeys)
 	applyAPIKeyConfigUpdate(upstream, updates)
+	if err := applyKeyRateLimitUpdates(&next, upstream, updates.KeyRateLimits); err != nil {
+		return false, err
+	}
 	if updates.ModelMapping != nil {
 		upstream.ModelMapping = updates.ModelMapping
 	}

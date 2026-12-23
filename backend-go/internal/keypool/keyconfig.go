@@ -186,27 +186,49 @@ func matchSinglePattern(model, pattern string) bool {
 	return false
 }
 
-func ConfigForCandidate(channel config.UpstreamConfig, cfg config.APIKeyConfig) ratelimit.Config {
-	rpm := cfg.RateLimitRPM
-	if rpm <= 0 {
-		rpm = channel.RateLimitRPM
-	}
-	windowSeconds := cfg.RateLimitWindowMinutes
-	if windowSeconds <= 0 {
-		windowSeconds = channel.RateLimitWindowMinutes
-	}
-	autoFromHeaders := channel.IsRateLimitAutoFromHeadersEnabled()
-	if cfg.RateLimitAutoFromHeaders != nil {
-		autoFromHeaders = *cfg.RateLimitAutoFromHeaders
-	}
+// CredentialScope 返回 Key 全局限速器的作用域：同一把 Key 在所有协议、所有渠道共用同一计数与冷却。
+func CredentialScope(key string) string {
+	return credentialScopePrefix + config.KeyRateLimitID(key)
+}
+
+// CredentialIDFromScope 从全局限速器作用域取回 Key 指纹。
+func CredentialIDFromScope(scope string) (string, bool) {
+	id, ok := strings.CutPrefix(scope, credentialScopePrefix)
+	return id, ok && id != ""
+}
+
+const credentialScopePrefix = "cred:"
+
+// CredentialLimits 返回 Key 全局限速设置对应的限速器配置。
+func CredentialLimits(limit config.KeyRateLimit) ratelimit.Config {
 	return ratelimit.Config{
-		RPM:             rpm,
-		WindowSeconds:   config.RateLimitWindowSeconds(windowSeconds),
-		MaxConcurrent:   cfg.RateLimitMaxConcurrent,
-		AutoFromHeaders: autoFromHeaders,
+		RPM:           limit.RPM,
+		WindowSeconds: config.RateLimitWindowSeconds(limit.WindowSeconds),
+		MaxConcurrent: limit.MaxConcurrent,
 	}
 }
 
+// ChannelDefaultLimits 返回渠道默认 RPM 在单把 Key 上的配置（按渠道×Key 计数）。
+// Key 已有全局 RPM 时由全局设置接管，渠道默认不再生效。
+func ChannelDefaultLimits(channel config.UpstreamConfig, limit config.KeyRateLimit) ratelimit.Config {
+	if limit.RPM > 0 {
+		return ratelimit.Config{}
+	}
+	return ratelimit.Config{
+		RPM:           channel.RateLimitRPM,
+		WindowSeconds: config.RateLimitWindowSeconds(channel.RateLimitWindowMinutes),
+	}
+}
+
+// AutoFromHeaders 判断是否按上游响应头冷却：Key 全局设置优先，否则沿用渠道开关。
+func AutoFromHeaders(channel config.UpstreamConfig, limit config.KeyRateLimit) bool {
+	if limit.AutoFromHeaders != nil {
+		return *limit.AutoFromHeaders
+	}
+	return channel.IsRateLimitAutoFromHeadersEnabled()
+}
+
+// LimiterScope 返回渠道内的 Key 或配额组作用域（渠道默认 RPM 与配额组冷却使用）。
 func LimiterScope(key, quotaGroup string) string {
 	if quotaGroup != "" {
 		return "quota:" + stableKeyID("quota:"+quotaGroup)
