@@ -6,7 +6,8 @@ import {
   disabledKeyReasonLabelKey,
   groupModelPolicyKey,
   isAutoRecoverableDisabledReason,
-  pausedChannelApiKeyCount
+  pausedChannelApiKeyCount,
+  setApiKeyRateLimit
 } from './channelApiKeys'
 
 describe('渠道 Key 状态计数', () => {
@@ -119,5 +120,42 @@ describe('渠道 Key 可调度状态', () => {
     expect(disabledKeyReasonLabelKey('weird')).toBe('channelCard.blacklistReason.unknown')
     expect(isAutoRecoverableDisabledReason('usage_limit')).toBe(true)
     expect(isAutoRecoverableDisabledReason('authentication_error')).toBe(false)
+  })
+})
+
+describe('单 Key 限速编辑', () => {
+  it('写入已有配置时只改目标字段，保留其他字段且不修改入参', () => {
+    const configs = [
+      { key: 'sk-a', name: 'A', sourceAccountUid: 'acc-1', rateLimitMaxConcurrent: 2 },
+      { key: 'sk-b', weight: 3 }
+    ]
+    const next = setApiKeyRateLimit(configs, 'sk-a', 'rateLimitRpm', '4')
+
+    expect(next).toEqual([
+      { key: 'sk-a', name: 'A', sourceAccountUid: 'acc-1', rateLimitMaxConcurrent: 2, rateLimitRpm: 4 },
+      { key: 'sk-b', weight: 3 }
+    ])
+    expect(next?.[1]).toBe(configs[1])
+    expect(configs[0]).not.toHaveProperty('rateLimitRpm')
+  })
+
+  it('Key 没有配置时追加一条，列表为空时新建列表', () => {
+    expect(setApiKeyRateLimit([{ key: 'sk-a', weight: 1 }], 'sk-b', 'rateLimitMaxConcurrent', 4)).toEqual([
+      { key: 'sk-a', weight: 1 },
+      { key: 'sk-b', rateLimitMaxConcurrent: 4 }
+    ])
+    expect(setApiKeyRateLimit(undefined, 'sk-a', 'rateLimitRpm', 10)).toEqual([{ key: 'sk-a', rateLimitRpm: 10 }])
+  })
+
+  it.each([null, '', 0, -1, '2.5', 'abc'])('值为 %j 时清除字段', raw => {
+    const next = setApiKeyRateLimit([{ key: 'sk-a', name: 'A', rateLimitRpm: 4 }], 'sk-a', 'rateLimitRpm', raw)
+    expect(next).toEqual([{ key: 'sk-a', name: 'A' }])
+    expect(next?.[0]).not.toHaveProperty('rateLimitRpm')
+  })
+
+  it('清除一个本来没有配置的 Key 时原样返回', () => {
+    const configs = [{ key: 'sk-a', weight: 1 }]
+    expect(setApiKeyRateLimit(configs, 'sk-b', 'rateLimitRpm', null)).toBe(configs)
+    expect(setApiKeyRateLimit(undefined, 'sk-b', 'rateLimitRpm', '')).toBeUndefined()
   })
 })

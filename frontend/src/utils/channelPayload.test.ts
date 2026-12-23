@@ -21,7 +21,7 @@ describe('buildChannelPayload', () => {
       rechargeRate: 1.2,
       apiKeyConfigs: [
         { key: 'sk-1', quotaGroup: 'shared' },
-        { key: 'sk-2', weight: 2 }
+        { key: 'sk-2', weight: 2, rateLimitRpm: 4, rateLimitMaxConcurrent: 4 }
       ],
       modelMapping: { 'gpt-5': 'gpt-5.4' },
       reasoningMapping: { 'gpt-5': 'max' },
@@ -57,7 +57,15 @@ describe('buildChannelPayload', () => {
     expect(result.rechargeRate).toBe(1.2)
     expect(result.apiKeyConfigs).toEqual([
       { key: 'sk-1', name: undefined, quotaGroup: 'shared', models: undefined },
-      { key: 'sk-2', weight: 2, name: undefined, quotaGroup: undefined, models: undefined }
+      {
+        key: 'sk-2',
+        weight: 2,
+        rateLimitRpm: 4,
+        rateLimitMaxConcurrent: 4,
+        name: undefined,
+        quotaGroup: undefined,
+        models: undefined
+      }
     ])
     expect(result.modelMapping).toEqual({ 'gpt-5': 'gpt-5.4' })
     expect(result.reasoningMapping).toEqual({ 'gpt-5': 'max' })
