@@ -3039,12 +3039,17 @@ export const builtinUpstreamModelCapabilities: Record<string, UpstreamModelCapab
   "(?:^|[-/])kimi-k3\\.2-flash(?:-\\d{4}-\\d{2}-\\d{2}|-\\d{6,8})?(?=$|@)": {
     "provider": "moonshot",
     "displayName": "Kimi K3.2 Flash",
-    "description": "Moonshot's smaller speed- and cost-focused model released 2026-12-22, with native image and video input and a 1M context window. Kimi Code uses k3.2-flash; the Kimi pricing page lists kimi-k3.2-flash but it is not yet available on the open API platform (sales contact only), so the ID is registered provisionally. Thinking-only with low/high/max reasoning effort. Output limit is not published.",
+    "description": "Moonshot's smaller speed- and cost-focused model released 2026-12-22, with native image and video input and a 1M context window. Kimi Code uses k3.2-flash (low/high/max); the Kimi pricing page lists kimi-k3.2-flash but it is not yet available on the open API platform (sales contact only), so the ID is registered provisionally. Thinking-only with low/medium/high/xhigh/max reasoning effort (default max). max_completion_tokens defaults to 131072 and can be set up to 1048576.",
     "contextWindowTokens": 1048576,
+    "maxOutputTokens": 1048576,
+    "defaultOutputTokens": 131072,
+    "recommendedOutputTokens": 131072,
     "thinkingMode": "thinking",
     "reasoningEfforts": [
       "low",
+      "medium",
       "high",
+      "xhigh",
       "max"
     ],
     "capabilities": {
@@ -3065,7 +3070,8 @@ export const builtinUpstreamModelCapabilities: Record<string, UpstreamModelCapab
     },
     "sources": [
       "https://www.kimi.ai/blog/kimi-k3-2-flash",
-      "https://www.kimi.com/code/docs/kimi-code/models.html",
+      "https://platform.kimi.com/docs/guide/kimi-k3-2-flash-quickstart",
+      "https://platform.kimi.com/docs/api/models-overview",
       "https://platform.kimi.com/docs/pricing/chat"
     ]
   },

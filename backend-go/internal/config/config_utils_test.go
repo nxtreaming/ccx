@@ -272,3 +272,30 @@ func TestIsValidReasoningEffort(t *testing.T) {
 		t.Fatalf("isValidReasoningEffort(%q) = true, want false", "ultra")
 	}
 }
+
+func TestNormalizeReasoningRequestForModelKimiK32Flash(t *testing.T) {
+	for _, tt := range []struct {
+		model, effort, want string
+	}{
+		{"kimi-k3.2-flash", "low", "low"},
+		{"kimi-k3.2-flash", "medium", "medium"},
+		{"kimi-k3.2-flash", "high", "high"},
+		{"kimi-k3.2-flash", "xhigh", "xhigh"},
+		{"kimi-k3.2-flash", "max", "max"},
+		{"moonshot/kimi-k3.2-flash", "medium", "medium"},
+		{"k3.2-flash", "low", "low"},
+		{"k3.2-flash", "medium", "high"},
+		{"k3.2-flash", "high", "high"},
+		{"k3.2-flash", "xhigh", "max"},
+		{"k3.2-flash", "max", "max"},
+		{"k3.2-flash", "none", "low"},
+	} {
+		t.Run(tt.model+"/"+tt.effort, func(t *testing.T) {
+			req := map[string]interface{}{"model": tt.model, "reasoning_effort": tt.effort}
+			NormalizeReasoningRequestForModel(req, &UpstreamConfig{ReasoningParamStyle: "reasoning_effort"})
+			if got := req["reasoning_effort"]; got != tt.want {
+				t.Fatalf("reasoning_effort = %v, want %s", got, tt.want)
+			}
+		})
+	}
+}

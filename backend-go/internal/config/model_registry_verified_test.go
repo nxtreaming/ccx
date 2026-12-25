@@ -32,7 +32,7 @@ func TestVerifiedProviderPricingAndLimits(t *testing.T) {
 			t.Errorf("%s context=%d,want %d", model, got, want)
 		}
 	}
-	for _, model := range []string{"kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"} {
+	for _, model := range []string{"kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3.2-flash"} {
 		c := ResolveUpstreamCapability(model, nil, nil).Capability
 		if c.MaxOutputTokens != 1048576 || c.DefaultOutputTokens != 131072 {
 			t.Errorf("%s max/default=%d/%d", model, c.MaxOutputTokens, c.DefaultOutputTokens)
